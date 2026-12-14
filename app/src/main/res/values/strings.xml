@@ -1,7 +1,6 @@
 <resources>
     <string name="app_name">SurePick</string>
     <string name="nav_today">Today</string>
-    <string name="nav_combo">Combo</string>
     <string name="nav_results">Results</string>
     <string name="disclaimer_banner">18+ Analytical &amp; informational picks only. Sports outcomes carry inherent variance and are never guaranteed.</string>
     <string name="refresh_picks">Refresh Picks</string>
@@ -12,13 +11,10 @@
     <string name="empty_picks_subtitle">No scheduled fixtures matched your current league filter for the next 48 hours. Try switching to All Leagues or refreshing.</string>
     <string name="error_load_title">Unable to Sync Match Slate</string>
     <string name="retry">Retry</string>
-    <string name="add_to_slip">Add to Slip</string>
-    <string name="in_slip">In Slip</string>
-    <string name="clear_slip">Clear Slip</string>
     <string name="odds_format_decimal">Decimal (1.85)</string>
     <string name="odds_format_american">American (-118)</string>
     <string name="customer_care_title">Customer Care</string>
-    <string name="customer_care_subtitle">Need help with daily picks, combo slips, or match analysis? Reach our support desk directly on WhatsApp.</string>
+    <string name="customer_care_subtitle">Need help with daily picks, 5-10 odds, or live predictions? Reach our support desk directly on WhatsApp.</string>
     <string name="customer_care_whatsapp_label">WhatsApp Support</string>
     <string name="customer_care_whatsapp_number">0749396000</string>
     <string name="customer_care_chat_whatsapp">Chat on WhatsApp</string>

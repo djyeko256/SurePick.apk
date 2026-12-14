@@ -6,8 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [BetTipEntity::class, SlipItemEntity::class, AiComboEntity::class],
-    version = 5,
+    entities = [BetTipEntity::class, AiComboEntity::class],
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

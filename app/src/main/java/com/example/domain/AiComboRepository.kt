@@ -40,11 +40,9 @@ object OddComboSelector {
         tier: OddTargetTier,
         variationSeed: Int = 0
     ): List<AiComboLeg> {
-        val cleanCandidates = candidates.filter { !it.isCustom }
-        val poolSource = cleanCandidates.ifEmpty { candidates }
-        if (poolSource.isEmpty()) return emptyList()
+        if (candidates.isEmpty()) return emptyList()
 
-        val allCandidateLegs = poolSource.flatMap { tip ->
+        val allCandidateLegs = candidates.flatMap { tip ->
             val allowedMarkets = when (tier) {
                 OddTargetTier.ODD_5 -> listOf(tip.oneXTwo, tip.overs, tip.ggNg)
                 OddTargetTier.ODD_5_10 -> listOf(tip.oneXTwo, tip.overs, tip.ggNg)

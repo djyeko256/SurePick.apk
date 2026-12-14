@@ -16,7 +16,6 @@ import com.example.model.MarketType
 import com.example.model.MatchStatus
 import com.example.model.OddTargetTier
 import com.example.model.OddsFormat
-import com.example.model.SportType
 import com.example.model.TipOutcome
 import com.example.model.formatOdds
 import org.junit.Assert.assertEquals
@@ -27,7 +26,6 @@ import org.junit.Test
 class TipEngineTest {
 
     private val premierLeague = TrackedLeague("soccer", "eng.1", "Premier League")
-    private val nbaLeague = TrackedLeague("basketball", "nba", "NBA")
 
     @Test
     fun strongHomeTeam_generatesAllFourMarketsAndGradesCorrectly() {
@@ -83,68 +81,6 @@ class TipEngineTest {
     }
 
     @Test
-    fun nbaAwayFavorite_generatesFourMarketsAndGradesLossOnUpset() {
-        val event = EspnEvent(
-            id = "9002",
-            date = "2026-12-12T23:00Z",
-            competitions = listOf(
-                EspnCompetition(
-                    competitors = listOf(
-                        EspnCompetitor(
-                            homeAway = "home",
-                            score = "112",
-                            team = EspnTeam(displayName = "Wizards", abbreviation = "WSH"),
-                            records = listOf(EspnRecord(type = "total", summary = "3-20")),
-                            form = "LLLLL"
-                        ),
-                        EspnCompetitor(
-                            homeAway = "away",
-                            score = "108",
-                            team = EspnTeam(displayName = "Celtics", abbreviation = "BOS"),
-                            records = listOf(EspnRecord(type = "total", summary = "20-4")),
-                            form = "WWWWW"
-                        )
-                    )
-                )
-            ),
-            status = EspnStatus(
-                type = EspnStatusType(state = "post", completed = true, shortDetail = "Final")
-            )
-        )
-
-        val tip = TipEngine.analyzeEvent(event, nbaLeague, "20261212")
-        assertNotNull(tip)
-        tip!!
-        assertEquals("ML_A", tip.oneXTwo.code)
-        assertEquals(0, tip.drawProb)
-        assertEquals(TipOutcome.LOST, tip.oneXTwo.outcome)
-        assertTrue(tip.correctScore.code.startsWith("CS:"))
-    }
-
-    @Test
-    fun customMatchAnalysis_producesDedicatedFourMarkets() {
-        val customTip = TipEngine.analyzeCustomMatch(
-            homeTeamName = "Liverpool",
-            awayTeamName = "Everton",
-            sport = SportType.SOCCER,
-            homeWins = 11,
-            homeDraws = 3,
-            homeLosses = 1,
-            awayWins = 3,
-            awayDraws = 5,
-            awayLosses = 7
-        )
-
-        assertTrue(customTip.isCustom)
-        assertEquals("Liverpool", customTip.homeTeam)
-        assertEquals("Everton", customTip.awayTeam)
-        assertTrue(customTip.oneXTwo.label.isNotBlank())
-        assertTrue(customTip.overs.label.contains("Goals"))
-        assertTrue(customTip.ggNg.code == "GG" || customTip.ggNg.code == "NG")
-        assertTrue(customTip.correctScore.code.startsWith("CS:"))
-    }
-
-    @Test
     fun oddsFormatting_decimalAndAmerican() {
         assertEquals("2.50", 2.5.formatOdds(OddsFormat.DECIMAL))
         assertEquals("+150", 2.5.formatOdds(OddsFormat.AMERICAN))
@@ -153,18 +89,33 @@ class TipEngineTest {
 
     @Test
     fun oddComboSelector_buildsDistinctMatchOdd5AndOdd10Tickets() {
-        val candidates = (1..6).map { idx ->
-            TipEngine.analyzeCustomMatch(
-                homeTeamName = "Home$idx",
-                awayTeamName = "Away$idx",
-                sport = SportType.SOCCER,
-                homeWins = 9 + (idx % 3),
-                homeDraws = 3,
-                homeLosses = 3,
-                awayWins = 4 + (idx % 4),
-                awayDraws = 4,
-                awayLosses = 7
-            ).copy(id = "match_$idx", isCustom = false)
+        val candidates = (1..6).mapNotNull { idx ->
+            val event = EspnEvent(
+                id = "match_$idx",
+                date = "2026-12-12T15:00Z",
+                competitions = listOf(
+                    EspnCompetition(
+                        competitors = listOf(
+                            EspnCompetitor(
+                                homeAway = "home",
+                                team = EspnTeam(displayName = "Home$idx", abbreviation = "HM$idx"),
+                                records = listOf(EspnRecord(type = "total", summary = "${9 + (idx % 3)}-3-3")),
+                                form = "WWDWL"
+                            ),
+                            EspnCompetitor(
+                                homeAway = "away",
+                                team = EspnTeam(displayName = "Away$idx", abbreviation = "AW$idx"),
+                                records = listOf(EspnRecord(type = "total", summary = "${4 + (idx % 4)}-7-4")),
+                                form = "LDWLW"
+                            )
+                        )
+                    )
+                ),
+                status = EspnStatus(
+                    type = EspnStatusType(state = "pre", completed = false, shortDetail = "15:00")
+                )
+            )
+            TipEngine.analyzeEvent(event, premierLeague, "20261212")
         }
 
         val odd5Legs = OddComboSelector.selectLegs(candidates, OddTargetTier.ODD_5)

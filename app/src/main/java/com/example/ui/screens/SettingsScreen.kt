@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Call
@@ -39,8 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,13 +51,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
 import com.example.model.OddsFormat
 import com.example.ui.MarketFilter
-import com.example.ui.SportFilter
 import com.example.ui.SurePickUiState
 import com.example.ui.components.CUSTOMER_CARE_DISPLAY_NUMBER
 import com.example.ui.components.copyCustomerCareNumber
@@ -76,18 +71,13 @@ import com.example.ui.theme.TurfCardElevated
 import com.example.ui.theme.TurfMidnight
 import com.example.ui.theme.TurfOutline
 
-private val STAKE_PRESETS = listOf("10", "20", "50", "100")
-
 @Composable
 fun SettingsScreen(
     state: SurePickUiState,
     onOddsFormatSelected: (OddsFormat) -> Unit,
-    onStakeChange: (String) -> Unit,
     onDefaultMarketSelected: (MarketFilter) -> Unit,
-    onDefaultSportSelected: (SportFilter) -> Unit,
     onRefreshSlate: () -> Unit,
     onClearCacheAndResync: () -> Unit,
-    onClearSlip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -205,63 +195,6 @@ fun SettingsScreen(
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Default Stake Unit",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = IceText
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                STAKE_PRESETS.forEach { preset ->
-                                    val selected = state.stakeInput == preset
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { onStakeChange(preset) },
-                                        modifier = Modifier.testTag("settings_stake_preset_$preset"),
-                                        label = { Text("$$preset") },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = EmeraldContainer,
-                                            selectedLabelColor = EmeraldBright,
-                                            containerColor = TurfCardElevated,
-                                            labelColor = MutedSlate
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = selected,
-                                            borderColor = TurfOutline,
-                                            selectedBorderColor = EmeraldBright
-                                        )
-                                    )
-                                }
-                            }
-                            OutlinedTextField(
-                                value = state.stakeInput,
-                                onValueChange = onStakeChange,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_stake_input"),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                prefix = { Text("$", color = EmeraldBright) },
-                                label = { Text("Custom Stake Unit") },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = EmeraldBright,
-                                    unfocusedBorderColor = TurfOutline,
-                                    focusedTextColor = IceText,
-                                    unfocusedTextColor = IceText,
-                                    focusedLabelColor = EmeraldBright,
-                                    unfocusedLabelColor = MutedSlate
-                                )
-                            )
-                        }
-
-                        HorizontalDivider(color = TurfOutline)
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
                                 text = "Default Market Focus",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = IceText
@@ -279,44 +212,6 @@ fun SettingsScreen(
                                         onClick = { onDefaultMarketSelected(market) },
                                         modifier = Modifier.testTag("settings_market_${market.name.lowercase()}"),
                                         label = { Text(market.label) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = EmeraldContainer,
-                                            selectedLabelColor = EmeraldBright,
-                                            containerColor = TurfCardElevated,
-                                            labelColor = MutedSlate
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = selected,
-                                            borderColor = TurfOutline,
-                                            selectedBorderColor = EmeraldBright
-                                        )
-                                    )
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = TurfOutline)
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Default Sport Filter",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = IceText
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                SportFilter.entries.forEach { sport ->
-                                    val selected = state.defaultSport == sport
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = { onDefaultSportSelected(sport) },
-                                        modifier = Modifier.testTag("settings_sport_${sport.name.lowercase()}"),
-                                        label = { Text(sport.label) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = EmeraldContainer,
                                             selectedLabelColor = EmeraldBright,
@@ -352,11 +247,10 @@ fun SettingsScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
                             CacheCountItem(label = "Upcoming", value = state.upcomingTips.size.toString())
                             CacheCountItem(label = "Settled", value = state.finishedTips.size.toString())
-                            CacheCountItem(label = "In Slip", value = state.slipItems.size.toString())
                         }
 
                         Row(
@@ -401,22 +295,6 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Reset Cache", color = IceText)
-                            }
-                        }
-
-                        if (state.slipItems.isNotEmpty()) {
-                            OutlinedButton(
-                                onClick = onClearSlip,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_clear_slip_button"),
-                                border = BorderStroke(1.dp, CoralLoss.copy(alpha = 0.55f))
-                            ) {
-                                Text(
-                                    text = "Clear Active Combo Slip (${state.slipItems.size})",
-                                    color = CoralLoss
-                                )
                             }
                         }
                     }
@@ -567,7 +445,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("Tracked Slate", style = MaterialTheme.typography.bodySmall, color = MutedSlate)
-                            Text("8 Core Leagues", style = MaterialTheme.typography.bodySmall, color = IceText)
+                            Text("7 Football Leagues", style = MaterialTheme.typography.bodySmall, color = IceText)
                         }
                         HorizontalDivider(color = TurfOutline)
                         Row(

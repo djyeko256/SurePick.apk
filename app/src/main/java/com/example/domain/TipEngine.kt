@@ -40,7 +40,7 @@ object TipEngine {
         val away = competitors.firstOrNull { it.homeAway.equals("away", ignoreCase = true) }
             ?: competitors.getOrNull(1) ?: return null
 
-        val sportType = if (league.sportPath == "basketball") SportType.BASKETBALL else SportType.SOCCER
+        val sportType = SportType.SOCCER
 
         val homeName = home.team?.shortDisplayName ?: home.team?.displayName ?: "Home"
         val awayName = away.team?.shortDisplayName ?: away.team?.displayName ?: "Away"
@@ -83,55 +83,7 @@ object TipEngine {
             status = status,
             homeScore = homeScore,
             awayScore = awayScore,
-            clockDisplay = statusType?.shortDetail ?: event.status?.displayClock,
-            isCustom = false
-        )
-    }
-
-    fun analyzeCustomMatch(
-        homeTeamName: String,
-        awayTeamName: String,
-        sport: SportType,
-        homeWins: Int,
-        homeDraws: Int,
-        homeLosses: Int,
-        awayWins: Int,
-        awayDraws: Int,
-        awayLosses: Int,
-        homeFormStreak: String = "WWDWL",
-        awayFormStreak: String = "LDWLW"
-    ): BetTip {
-        val cleanHome = homeTeamName.trim().ifEmpty { "Home FC" }
-        val cleanAway = awayTeamName.trim().ifEmpty { "Away FC" }
-        val homeAbbr = cleanHome.filter { it.isLetterOrDigit() }.take(3).uppercase(Locale.US).ifEmpty { "HOM" }
-        val awayAbbr = cleanAway.filter { it.isLetterOrDigit() }.take(3).uppercase(Locale.US).ifEmpty { "AWY" }
-
-        val homeStrength = buildStrengthFromCounts(homeWins, homeLosses, homeDraws, homeFormStreak)
-        val awayStrength = buildStrengthFromCounts(awayWins, awayLosses, awayDraws, awayFormStreak)
-
-        return buildMatchTip(
-            id = "custom_${homeAbbr}_${awayAbbr}_${System.currentTimeMillis()}",
-            leagueCode = "custom",
-            leagueName = if (sport == SportType.SOCCER) "Custom Football" else "Custom Basketball",
-            sport = sport,
-            homeName = cleanHome,
-            homeAbbr = homeAbbr,
-            homeLogo = null,
-            homeStrength = homeStrength,
-            awayName = cleanAway,
-            awayAbbr = awayAbbr,
-            awayLogo = null,
-            awayStrength = awayStrength,
-            kickoffIso = "",
-            kickoffDisplay = "Custom Analysis",
-            matchDateKey = "custom",
-            venue = "Statistical Simulation",
-            overUnderLine = null,
-            status = MatchStatus.UPCOMING,
-            homeScore = null,
-            awayScore = null,
-            clockDisplay = null,
-            isCustom = true
+            clockDisplay = statusType?.shortDetail ?: event.status?.displayClock
         )
     }
 
@@ -156,8 +108,7 @@ object TipEngine {
         status: MatchStatus,
         homeScore: Int?,
         awayScore: Int?,
-        clockDisplay: String?,
-        isCustom: Boolean
+        clockDisplay: String?
     ): BetTip {
         val (homeProb, drawProb, awayProb) = calculateProbabilities(
             homeStrength = homeStrength,
@@ -257,8 +208,7 @@ object TipEngine {
             status = status,
             homeScore = homeScore,
             awayScore = awayScore,
-            clockDisplay = clockDisplay,
-            isCustom = isCustom
+            clockDisplay = clockDisplay
         )
     }
 
@@ -323,27 +273,19 @@ object TipEngine {
     internal fun calculateProbabilities(
         homeStrength: TeamStrength,
         awayStrength: TeamStrength,
-        sport: SportType
+        @Suppress("UNUSED_PARAMETER") sport: SportType
     ): Triple<Int, Int, Int> {
-        val homeComposite = (0.68 * homeStrength.winRate) + (0.32 * homeStrength.formScore) +
-            if (sport == SportType.SOCCER) 0.075 else 0.055
+        val homeComposite = (0.68 * homeStrength.winRate) + (0.32 * homeStrength.formScore) + 0.075
         val awayComposite = (0.68 * awayStrength.winRate) + (0.32 * awayStrength.formScore)
 
         val diff = homeComposite - awayComposite
-
-        return if (sport == SportType.BASKETBALL) {
-            val rawHome = (50.0 + diff * 95.0).coerceIn(18.0, 88.0).roundToInt()
-            val rawAway = 100 - rawHome
-            Triple(rawHome, 0, rawAway)
-        } else {
-            val closeness = (1.0 - abs(diff) * 2.2).coerceIn(0.0, 1.0)
-            val drawProb = (16.0 + closeness * 13.0).roundToInt()
-            val remaining = 100 - drawProb
-            val homeShare = (0.50 + diff * 1.15).coerceIn(0.16, 0.86)
-            val homeProb = (remaining * homeShare).roundToInt()
-            val awayProb = (remaining - homeProb).coerceAtLeast(5)
-            Triple(homeProb, drawProb, awayProb)
-        }
+        val closeness = (1.0 - abs(diff) * 2.2).coerceIn(0.0, 1.0)
+        val drawProb = (16.0 + closeness * 13.0).roundToInt()
+        val remaining = 100 - drawProb
+        val homeShare = (0.50 + diff * 1.15).coerceIn(0.16, 0.86)
+        val homeProb = (remaining * homeShare).roundToInt()
+        val awayProb = (remaining - homeProb).coerceAtLeast(5)
+        return Triple(homeProb, drawProb, awayProb)
     }
 
     private fun buildOneXTwoPick(
@@ -352,19 +294,8 @@ object TipEngine {
         homeProb: Int,
         drawProb: Int,
         awayProb: Int,
-        sport: SportType
+        @Suppress("UNUSED_PARAMETER") sport: SportType
     ): MarketPick {
-        if (sport == SportType.BASKETBALL) {
-            val pickHome = homeProb >= awayProb
-            val conf = (if (pickHome) homeProb else awayProb).coerceIn(58, 91)
-            return MarketPick(
-                marketType = MarketType.ONE_X_TWO,
-                label = if (pickHome) "$homeName (1)" else "$awayName (2)",
-                code = if (pickHome) "ML_H" else "ML_A",
-                confidencePct = conf,
-                decimalOdds = impliedDecimalOdds(conf, minOdds = 1.15, maxOdds = 2.20)
-            )
-        }
 
         val homeDouble = (homeProb + drawProb).coerceIn(60, 93)
         val awayDouble = (awayProb + drawProb).coerceIn(60, 93)
@@ -416,25 +347,11 @@ object TipEngine {
         awayStrength: TeamStrength,
         homeProb: Int,
         awayProb: Int,
-        sport: SportType,
-        overUnderLine: Double?
+        @Suppress("UNUSED_PARAMETER") sport: SportType,
+        @Suppress("UNUSED_PARAMETER") overUnderLine: Double?
     ): MarketPick {
         val attackingIndex = (homeStrength.formScore + awayStrength.formScore) / 2.0
         val dominance = abs(homeProb - awayProb) / 100.0
-
-        if (sport == SportType.BASKETBALL) {
-            val line = overUnderLine ?: 220.5
-            val pickOver = attackingIndex >= 0.48
-            val conf = (62 + (abs(attackingIndex - 0.48) * 55.0)).roundToInt().coerceIn(60, 84)
-            return MarketPick(
-                marketType = MarketType.OVERS,
-                label = if (pickOver) "Over $line Pts" else "Under $line Pts",
-                code = if (pickOver) "O_NBA:$line" else "U_NBA:$line",
-                confidencePct = conf,
-                decimalOdds = impliedDecimalOdds(conf, minOdds = 1.50, maxOdds = 2.05)
-            )
-        }
-
         val expectedGoals = 2.05 + (attackingIndex * 0.95) + (dominance * 0.65)
         return when {
             expectedGoals >= 2.85 -> {
@@ -476,27 +393,9 @@ object TipEngine {
         homeProb: Int,
         drawProb: Int,
         awayProb: Int,
-        sport: SportType
+        @Suppress("UNUSED_PARAMETER") sport: SportType
     ): MarketPick {
         val balancedMatch = 1.0 - (abs(homeProb - awayProb) / 100.0)
-        val combinedForm = (homeStrength.formScore + awayStrength.formScore) / 2.0
-
-        if (sport == SportType.BASKETBALL) {
-            val bothHigh = combinedForm >= 0.48 && balancedMatch >= 0.55
-            val conf = if (bothHigh) {
-                (62 + combinedForm * 22).roundToInt().coerceIn(60, 80)
-            } else {
-                (64 + (1.0 - combinedForm) * 20).roundToInt().coerceIn(60, 82)
-            }
-            return MarketPick(
-                marketType = MarketType.GG_NG,
-                label = if (bothHigh) "GG · Both 105+" else "NG · Under 105 Side",
-                code = if (bothHigh) "GG_NBA" else "NG_NBA",
-                confidencePct = conf,
-                decimalOdds = impliedDecimalOdds(conf, minOdds = 1.45, maxOdds = 2.10)
-            )
-        }
-
         val minStrength = minOf(homeStrength.winRate, awayStrength.winRate)
         val minForm = minOf(homeStrength.formScore, awayStrength.formScore)
         val ggRaw = (32.0 + (minStrength * 26.0) + (minForm * 16.0) + (balancedMatch * 12.0) + (drawProb * 0.20))
@@ -529,25 +428,8 @@ object TipEngine {
         awayProb: Int,
         oversPick: MarketPick,
         ggNgPick: MarketPick,
-        sport: SportType
+        @Suppress("UNUSED_PARAMETER") sport: SportType
     ): MarketPick {
-        if (sport == SportType.BASKETBALL) {
-            val spread = ((homeProb - awayProb) * 0.22).roundToInt()
-            val base = if (oversPick.code.startsWith("O_NBA")) 115 else 104
-            val predHome = (base + spread / 2).coerceIn(92, 130)
-            val predAway = (base - spread / 2).coerceIn(90, 128).let {
-                if (it == predHome) it - 2 else it
-            }
-            val conf = 12
-            return MarketPick(
-                marketType = MarketType.CORRECT_SCORE,
-                label = "$predHome - $predAway",
-                code = "CS:$predHome-$predAway",
-                confidencePct = conf,
-                decimalOdds = 8.50
-            )
-        }
-
         val isGg = ggNgPick.code == "GG"
         val isHighOver = oversPick.code == "O2.5"
         val diff = homeProb - awayProb
@@ -602,8 +484,8 @@ object TipEngine {
         }
         val total = homeScore + awayScore
         val won = when {
-            tipCode == "1" || tipCode == "ML_H" -> homeScore > awayScore
-            tipCode == "2" || tipCode == "ML_A" -> awayScore > homeScore
+            tipCode == "1" -> homeScore > awayScore
+            tipCode == "2" -> awayScore > homeScore
             tipCode == "1X" -> homeScore >= awayScore
             tipCode == "X2" -> awayScore >= homeScore
             tipCode == "O1.5" -> total >= 2
@@ -611,16 +493,6 @@ object TipEngine {
             tipCode == "U3.5" -> total <= 3
             tipCode == "GG" -> homeScore > 0 && awayScore > 0
             tipCode == "NG" -> homeScore == 0 || awayScore == 0
-            tipCode == "GG_NBA" -> homeScore >= 105 && awayScore >= 105
-            tipCode == "NG_NBA" -> homeScore < 105 || awayScore < 105
-            tipCode.startsWith("O_NBA:") -> {
-                val line = tipCode.removePrefix("O_NBA:").toDoubleOrNull() ?: 220.5
-                total > line
-            }
-            tipCode.startsWith("U_NBA:") -> {
-                val line = tipCode.removePrefix("U_NBA:").toDoubleOrNull() ?: 220.5
-                total < line
-            }
             tipCode.startsWith("CS:") -> {
                 val parts = tipCode.removePrefix("CS:").split("-")
                 val predH = parts.getOrNull(0)?.toIntOrNull()

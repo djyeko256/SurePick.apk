@@ -16,19 +16,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Today
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,11 +59,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.model.OddsFormat
-import com.example.ui.components.CustomMatchSheet
 import com.example.ui.components.CustomerCareSheet
 import com.example.ui.components.TipDetailSheet
 import com.example.ui.screens.AiOddPicksScreen
-import com.example.ui.screens.ComboSlipScreen
 import com.example.ui.screens.ResultsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayTipsScreen
@@ -83,7 +76,6 @@ import com.example.ui.theme.TurfSurface
 
 const val ROUTE_TODAY = "today"
 const val ROUTE_AI_PICKS = "ai_picks"
-const val ROUTE_COMBO = "combo"
 const val ROUTE_RESULTS = "results"
 const val ROUTE_SETTINGS = "settings"
 
@@ -97,7 +89,6 @@ private data class NavTab(
 private val navTabs = listOf(
     NavTab(ROUTE_TODAY, R.string.nav_today, Icons.Filled.Today, Icons.Outlined.Today),
     NavTab(ROUTE_AI_PICKS, R.string.nav_ai_picks, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
-    NavTab(ROUTE_COMBO, R.string.nav_combo, Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong),
     NavTab(ROUTE_RESULTS, R.string.nav_results, Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents),
     NavTab(ROUTE_SETTINGS, R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings)
 )
@@ -113,8 +104,6 @@ fun SurePickApp(viewModel: SurePickViewModel) {
 
     if (uiState.selectedTip != null) {
         BackHandler { viewModel.closeTipDetail() }
-    } else if (uiState.isCustomSheetOpen) {
-        BackHandler { viewModel.closeCustomSheet() }
     } else if (isCustomerCareOpen) {
         BackHandler { isCustomerCareOpen = false }
     }
@@ -178,17 +167,6 @@ fun SurePickApp(viewModel: SurePickViewModel) {
                                 modifier = Modifier.size(21.dp)
                             )
                         }
-                        IconButton(
-                            onClick = { viewModel.openCustomSheet() },
-                            modifier = Modifier.testTag("top_custom_match_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Tune,
-                                contentDescription = "Custom Match Analysis",
-                                tint = EmeraldBright,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
                         Surface(
                             onClick = { viewModel.toggleOddsFormat() },
                             modifier = Modifier.testTag("toggle_odds_format_button"),
@@ -233,8 +211,7 @@ fun SurePickApp(viewModel: SurePickViewModel) {
                                 icon = {
                                     TabIcon(
                                         tab = tab,
-                                        selected = selected,
-                                        slipCount = uiState.slipItems.size
+                                        selected = selected
                                     )
                                 },
                                 label = { Text(stringResource(tab.labelRes)) },
@@ -270,8 +247,7 @@ fun SurePickApp(viewModel: SurePickViewModel) {
                                 icon = {
                                     TabIcon(
                                         tab = tab,
-                                        selected = selected,
-                                        slipCount = uiState.slipItems.size
+                                        selected = selected
                                     )
                                 },
                                 label = { Text(stringResource(tab.labelRes)) },
@@ -296,13 +272,10 @@ fun SurePickApp(viewModel: SurePickViewModel) {
                         TodayTipsScreen(
                             state = uiState,
                             onMarketFilterSelected = viewModel::setMarketFilter,
-                            onSportFilterSelected = viewModel::setSportFilter,
                             onTierFilterSelected = viewModel::setTierFilter,
-                            onOpenCustomMatch = viewModel::openCustomSheet,
                             onRefresh = viewModel::refresh,
                             onTipClick = viewModel::openTipDetail,
                             onSelectCardMarket = viewModel::selectCardMarket,
-                            onToggleSlipPick = viewModel::toggleSlipPick,
                             onOpenCustomerCare = { isCustomerCareOpen = true },
                             onOpenAiPicks = { navigateToTab(ROUTE_AI_PICKS) }
                         )
@@ -311,20 +284,9 @@ fun SurePickApp(viewModel: SurePickViewModel) {
                         AiOddPicksScreen(
                             state = uiState,
                             onRegenerateCombo = viewModel::regenerateAiCombo,
-                            onLoadComboIntoSlip = viewModel::loadAiComboIntoSlip,
                             onGenerateReview = viewModel::generatePerformanceReview,
                             onLegClick = viewModel::openTipDetailById,
                             onRefreshSlate = viewModel::refresh
-                        )
-                    }
-                    composable(ROUTE_COMBO) {
-                        ComboSlipScreen(
-                            state = uiState,
-                            onLoadSafeDouble = viewModel::loadSafeDoubleIntoSlip,
-                            onLoadAiCombo = viewModel::loadAiComboIntoSlip,
-                            onRemoveSlipItem = viewModel::removeSlipItem,
-                            onClearSlip = viewModel::clearSlip,
-                            onStakeChange = viewModel::updateStakeInput
                         )
                     }
                     composable(ROUTE_RESULTS) {
@@ -337,12 +299,9 @@ fun SurePickApp(viewModel: SurePickViewModel) {
                         SettingsScreen(
                             state = uiState,
                             onOddsFormatSelected = viewModel::setOddsFormat,
-                            onStakeChange = viewModel::updateStakeInput,
                             onDefaultMarketSelected = viewModel::setDefaultMarket,
-                            onDefaultSportSelected = viewModel::setDefaultSport,
                             onRefreshSlate = viewModel::refresh,
-                            onClearCacheAndResync = viewModel::clearCacheAndResync,
-                            onClearSlip = viewModel::clearSlip
+                            onClearCacheAndResync = viewModel::clearCacheAndResync
                         )
                     }
                 }
@@ -353,20 +312,7 @@ fun SurePickApp(viewModel: SurePickViewModel) {
                     tip = tip,
                     initialMarket = uiState.activeMarketFor(tip),
                     oddsFormat = uiState.oddsFormat,
-                    isInSlip = { market -> uiState.isInSlip(tip.id, market) },
-                    onDismiss = viewModel::closeTipDetail,
-                    onToggleSlip = { market -> viewModel.toggleSlipPick(tip, market) }
-                )
-            }
-
-            if (uiState.isCustomSheetOpen) {
-                CustomMatchSheet(
-                    latestCustomTip = uiState.customAnalysisTip,
-                    oddsFormat = uiState.oddsFormat,
-                    isInSlip = { tipId, market -> uiState.isInSlip(tipId, market) },
-                    onDismiss = viewModel::closeCustomSheet,
-                    onAnalyze = viewModel::analyzeCustomMatch,
-                    onToggleSlip = viewModel::toggleSlipPick
+                    onDismiss = viewModel::closeTipDetail
                 )
             }
 
@@ -382,24 +328,8 @@ fun SurePickApp(viewModel: SurePickViewModel) {
 @Composable
 private fun TabIcon(
     tab: NavTab,
-    selected: Boolean,
-    slipCount: Int
+    selected: Boolean
 ) {
     val icon = if (selected) tab.selectedIcon else tab.unselectedIcon
-    if (tab.route == ROUTE_COMBO && slipCount > 0) {
-        BadgedBox(
-            badge = {
-                Badge(
-                    containerColor = EmeraldBright,
-                    contentColor = TurfMidnight
-                ) {
-                    Text(slipCount.toString())
-                }
-            }
-        ) {
-            Icon(imageVector = icon, contentDescription = stringResource(tab.labelRes))
-        }
-    } else {
-        Icon(imageVector = icon, contentDescription = stringResource(tab.labelRes))
-    }
+    Icon(imageVector = icon, contentDescription = stringResource(tab.labelRes))
 }

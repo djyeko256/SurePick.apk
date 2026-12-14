@@ -1,7 +1,6 @@
 package com.example.data
 
 import com.example.data.local.BetTipDao
-import com.example.data.local.SlipItemEntity
 import com.example.data.local.toDomain
 import com.example.data.local.toEntity
 import com.example.data.remote.EspnApiService
@@ -11,10 +10,8 @@ import com.example.domain.PlaceholderAiComboRepository
 import com.example.domain.TipEngine
 import com.example.model.AiComboRecord
 import com.example.model.BetTip
-import com.example.model.MarketType
 import com.example.model.MatchStatus
 import com.example.model.OddTargetTier
-import com.example.model.SlipItem
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CancellationException
@@ -61,9 +58,6 @@ class TipsRepository(
     ).map { list -> list.map { it.toDomain() } }
 
     val finishedTips: Flow<List<BetTip>> = dao.observeFinishedTips()
-        .map { list -> list.map { it.toDomain() } }
-
-    val slipItems: Flow<List<SlipItem>> = dao.observeSlipItems()
         .map { list -> list.map { it.toDomain() } }
 
     val aiCombos: Flow<List<AiComboRecord>> = dao.observeAiCombos()
@@ -135,10 +129,10 @@ class TipsRepository(
         val tomorrowKey = dateKeys.getOrNull(2)
 
         val upcomingPool = allTips.filter {
-            !it.isCustom && (it.status == MatchStatus.UPCOMING || it.status == MatchStatus.LIVE) &&
+            (it.status == MatchStatus.UPCOMING || it.status == MatchStatus.LIVE) &&
                 (it.matchDateKey == todayKey || it.matchDateKey == tomorrowKey)
         }.ifEmpty {
-            allTips.filter { !it.isCustom && it.status != MatchStatus.FINISHED }
+            allTips.filter { it.status != MatchStatus.FINISHED }
         }
 
         if (upcomingPool.isNotEmpty()) {
@@ -161,9 +155,9 @@ class TipsRepository(
 
         if (yesterdayKey != null) {
             val yesterdayPool = allTips.filter {
-                !it.isCustom && it.status == MatchStatus.FINISHED && it.matchDateKey == yesterdayKey
+                it.status == MatchStatus.FINISHED && it.matchDateKey == yesterdayKey
             }.ifEmpty {
-                allTips.filter { !it.isCustom && it.status == MatchStatus.FINISHED }
+                allTips.filter { it.status == MatchStatus.FINISHED }
             }
             if (yesterdayPool.size >= 2) {
                 val yesterdayLabel = formatDayLabel(-1, "Yesterday")
@@ -204,69 +198,8 @@ class TipsRepository(
         return combo
     }
 
-    suspend fun loadAiComboIntoSlip(record: AiComboRecord) {
-        if (record.legs.isEmpty()) return
-        dao.clearSlip()
-        record.legs.forEach { leg ->
-            val itemId = "${leg.tipId}_${leg.marketType.name}"
-            dao.upsertSlipItem(
-                SlipItemEntity(
-                    id = itemId,
-                    tipId = leg.tipId,
-                    leagueName = leg.leagueName,
-                    homeTeam = leg.homeTeam,
-                    homeAbbr = leg.homeAbbr,
-                    homeLogo = leg.homeLogo,
-                    awayTeam = leg.awayTeam,
-                    marketType = leg.marketType.name,
-                    marketLabel = leg.pickLabel,
-                    marketCode = leg.pickCode,
-                    confidencePct = leg.confidencePct,
-                    decimalOdds = leg.decimalOdds
-                )
-            )
-        }
-    }
-
-    suspend fun saveCustomTip(tip: BetTip) {
-        dao.upsertTip(tip.toEntity())
-    }
-
     suspend fun clearCachedTips() {
         dao.clearCachedTips()
-    }
-
-    suspend fun toggleSlipPick(tip: BetTip, marketType: MarketType) {
-        val pick = tip.pickFor(marketType)
-        val itemId = "${tip.id}_${marketType.name}"
-        if (dao.countSlipItem(itemId) > 0) {
-            dao.deleteSlipItem(itemId)
-        } else {
-            dao.upsertSlipItem(
-                SlipItemEntity(
-                    id = itemId,
-                    tipId = tip.id,
-                    leagueName = tip.leagueName,
-                    homeTeam = tip.homeTeam,
-                    homeAbbr = tip.homeAbbr,
-                    homeLogo = tip.homeLogo,
-                    awayTeam = tip.awayTeam,
-                    marketType = marketType.name,
-                    marketLabel = pick.label,
-                    marketCode = pick.code,
-                    confidencePct = pick.confidencePct,
-                    decimalOdds = pick.decimalOdds
-                )
-            )
-        }
-    }
-
-    suspend fun removeSlipItem(itemId: String) {
-        dao.deleteSlipItem(itemId)
-    }
-
-    suspend fun clearSlip() {
-        dao.clearSlip()
     }
 
     private fun buildDateKeys(): List<String> {

@@ -8,7 +8,6 @@ import com.example.data.local.UserPreferencesRepository
 import com.example.domain.AiComboRepository
 import com.example.domain.OddComboSelector
 import com.example.domain.PlaceholderAiComboRepository
-import com.example.domain.TipEngine
 import com.example.model.AiComboRecord
 import com.example.model.AiPerformanceReview
 import com.example.model.BetTip
@@ -16,8 +15,6 @@ import com.example.model.ConfidenceTier
 import com.example.model.MarketType
 import com.example.model.OddTargetTier
 import com.example.model.OddsFormat
-import com.example.model.SlipItem
-import com.example.model.SportType
 import com.example.model.TierPerformanceStats
 import com.example.model.TipOutcome
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,12 +24,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-
-enum class SportFilter(val label: String) {
-    ALL("All Sports"),
-    SOCCER("Football"),
-    BASKETBALL("Basketball")
-}
 
 enum class TierFilter(val label: String) {
     ALL("All Picks"),
@@ -55,24 +46,16 @@ data class SurePickUiState(
     val upcomingTips: List<BetTip> = emptyList(),
     val filteredTips: List<BetTip> = emptyList(),
     val bankerOfTheDay: BetTip? = null,
-    val safeDoublePicks: List<BetTip> = emptyList(),
-    val slipItems: List<SlipItem> = emptyList(),
-    val slipItemIds: Set<String> = emptySet(),
     val finishedTips: List<BetTip> = emptyList(),
     val wonCount: Int = 0,
     val lostCount: Int = 0,
     val winRatePct: Int = 0,
-    val sportFilter: SportFilter = SportFilter.ALL,
     val tierFilter: TierFilter = TierFilter.ALL,
     val marketFilter: MarketFilter = MarketFilter.ALL,
     val selectedCardMarkets: Map<String, MarketType> = emptyMap(),
     val oddsFormat: OddsFormat = OddsFormat.DECIMAL,
     val defaultMarket: MarketFilter = MarketFilter.ALL,
-    val defaultSport: SportFilter = SportFilter.ALL,
-    val stakeInput: String = "20",
     val selectedTip: BetTip? = null,
-    val isCustomSheetOpen: Boolean = false,
-    val customAnalysisTip: BetTip? = null,
     val aiComboRecords: List<AiComboRecord> = emptyList(),
     val todayOdd5Combo: AiComboRecord? = null,
     val todayOdd510Combo: AiComboRecord? = null,
@@ -122,10 +105,6 @@ data class SurePickUiState(
             ?: marketFilter.marketType
             ?: tip.primaryMarketType
     }
-
-    fun isInSlip(tipId: String, marketType: MarketType): Boolean {
-        return slipItemIds.contains("${tipId}_${marketType.name}")
-    }
 }
 
 class SurePickViewModel(
@@ -137,56 +116,43 @@ class SurePickViewModel(
     private val isInitialLoading = MutableStateFlow(true)
     private val isRefreshing = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
-    private val sportFilter = MutableStateFlow(SportFilter.ALL)
     private val tierFilter = MutableStateFlow(TierFilter.ALL)
     private val marketFilter = MutableStateFlow(MarketFilter.ALL)
     private val selectedCardMarkets = MutableStateFlow<Map<String, MarketType>>(emptyMap())
-    private val stakeInput = MutableStateFlow("20")
     private val selectedTipId = MutableStateFlow<String?>(null)
-    private val isCustomSheetOpen = MutableStateFlow(false)
-    private val customAnalysisTipId = MutableStateFlow<String?>(null)
     private val aiPerformanceReview = MutableStateFlow<AiPerformanceReview?>(null)
     private val isGeneratingAiCombo = MutableStateFlow(false)
     private val isReviewingPerformance = MutableStateFlow(false)
     private var comboVariationSeed = 1
 
     private data class FilterState(
-        val sport: SportFilter,
         val tier: TierFilter,
         val market: MarketFilter,
         val cardMarkets: Map<String, MarketType>,
-        val stake: String,
         val oddsFormat: OddsFormat,
-        val defaultMarket: MarketFilter,
-        val defaultSport: SportFilter
+        val defaultMarket: MarketFilter
     )
 
     private val savedPrefsFlow = combine(
         preferences.oddsFormat,
-        preferences.defaultMarket,
-        preferences.defaultSport
-    ) { odds, defMarket, defSport ->
-        Triple(odds, defMarket, defSport)
+        preferences.defaultMarket
+    ) { odds, defMarket ->
+        odds to defMarket
     }
 
     private val filterFlow = combine(
-        combine(sportFilter, tierFilter, marketFilter) { sport, tier, market ->
-            Triple(sport, tier, market)
+        combine(tierFilter, marketFilter) { tier, market ->
+            tier to market
         },
-        combine(selectedCardMarkets, stakeInput) { cards, stake ->
-            cards to stake
-        },
+        selectedCardMarkets,
         savedPrefsFlow
-    ) { (sport, tier, market), (cards, stake), (odds, defMarket, defSport) ->
+    ) { (tier, market), cards, (odds, defMarket) ->
         FilterState(
-            sport = sport,
             tier = tier,
             market = market,
             cardMarkets = cards,
-            stake = stake,
             oddsFormat = odds,
-            defaultMarket = defMarket,
-            defaultSport = defSport
+            defaultMarket = defMarket
         )
     }
 
@@ -194,26 +160,20 @@ class SurePickViewModel(
         val initialLoading: Boolean,
         val refreshing: Boolean,
         val error: String?,
-        val selectedId: String?,
-        val customSheetOpen: Boolean,
-        val customTipId: String?
+        val selectedId: String?
     )
 
     private val modalAndSyncFlow = combine(
         combine(isInitialLoading, isRefreshing, errorMessage) { initLoad, refresh, err ->
             Triple(initLoad, refresh, err)
         },
-        combine(selectedTipId, isCustomSheetOpen, customAnalysisTipId) { selId, customOpen, customId ->
-            Triple(selId, customOpen, customId)
-        }
-    ) { (initLoad, refresh, err), (selId, customOpen, customId) ->
+        selectedTipId
+    ) { (initLoad, refresh, err), selId ->
         ModalAndSyncState(
             initialLoading = initLoad,
             refreshing = refresh,
             error = err,
-            selectedId = selId,
-            customSheetOpen = customOpen,
-            customTipId = customId
+            selectedId = selId
         )
     }
 
@@ -238,44 +198,30 @@ class SurePickViewModel(
         )
     }
 
-    private val slipAndAiFlow = combine(repository.slipItems, aiStateFlow) { slip, ai ->
-        slip to ai
-    }
-
     val uiState: StateFlow<SurePickUiState> = combine(
         repository.upcomingAndLiveTips,
         repository.finishedTips,
-        slipAndAiFlow,
+        aiStateFlow,
         filterFlow,
         modalAndSyncFlow
-    ) { upcoming, finished, (slip, aiState), filters, modalSync ->
+    ) { upcoming, finished, aiState, filters, modalSync ->
         val focusMarket = filters.market.marketType
         val sortedUpcoming = upcoming.sortedWith(
-            compareByDescending<BetTip> { tip -> tip.isCustom }
-                .thenByDescending { tip ->
-                    if (focusMarket != null) tip.pickFor(focusMarket).confidencePct
-                    else tip.bestPick.confidencePct
-                }
-                .thenBy { it.kickoffIso }
+            compareByDescending<BetTip> { tip ->
+                if (focusMarket != null) tip.pickFor(focusMarket).confidencePct
+                else tip.bestPick.confidencePct
+            }.thenBy { it.kickoffIso }
         )
 
-        val banker = sortedUpcoming.firstOrNull { !it.isCustom } ?: sortedUpcoming.firstOrNull()
-        val safeDouble = sortedUpcoming.filter { !it.isCustom }.take(2)
-            .ifEmpty { sortedUpcoming.take(2) }
+        val banker = sortedUpcoming.firstOrNull()
 
         val filtered = sortedUpcoming.filter { tip ->
-            val sportOk = when (filters.sport) {
-                SportFilter.ALL -> true
-                SportFilter.SOCCER -> tip.sport == SportType.SOCCER
-                SportFilter.BASKETBALL -> tip.sport == SportType.BASKETBALL
-            }
             val activePick = if (focusMarket != null) tip.pickFor(focusMarket) else tip.bestPick
-            val tierOk = when (filters.tier) {
+            when (filters.tier) {
                 TierFilter.ALL -> true
                 TierFilter.BANKER_ONLY -> activePick.confidencePct >= 84 || tip.tier == ConfidenceTier.BANKER
                 TierFilter.HIGH_PLUS -> activePick.confidencePct >= 75
             }
-            sportOk && tierOk
         }
 
         val won = finished.count { it.bestPick.outcome == TipOutcome.WON }
@@ -286,7 +232,6 @@ class SurePickViewModel(
         val allKnown = sortedUpcoming + finished
         val allKnownById = allKnown.associateBy { it.id }
         val activeSelected = modalSync.selectedId?.let { id -> allKnownById[id] }
-        val activeCustom = modalSync.customTipId?.let { id -> allKnownById[id] }
 
         // Reactively sync every AI combo leg's live outcome against latest ESPN fixtures
         val syncedCombos = aiState.combos.map { record ->
@@ -320,24 +265,16 @@ class SurePickViewModel(
             upcomingTips = sortedUpcoming,
             filteredTips = filtered,
             bankerOfTheDay = banker,
-            safeDoublePicks = safeDouble,
-            slipItems = slip,
-            slipItemIds = slip.map { it.id }.toSet(),
             finishedTips = finished,
             wonCount = won,
             lostCount = lost,
             winRatePct = winRate,
-            sportFilter = filters.sport,
             tierFilter = filters.tier,
             marketFilter = filters.market,
             selectedCardMarkets = filters.cardMarkets,
             oddsFormat = filters.oddsFormat,
             defaultMarket = filters.defaultMarket,
-            defaultSport = filters.defaultSport,
-            stakeInput = filters.stake,
             selectedTip = activeSelected,
-            isCustomSheetOpen = modalSync.customSheetOpen,
-            customAnalysisTip = activeCustom,
             aiComboRecords = syncedCombos,
             todayOdd5Combo = todayOdd5,
             todayOdd510Combo = todayOdd510,
@@ -357,11 +294,7 @@ class SurePickViewModel(
 
     init {
         viewModelScope.launch {
-            val savedStake = preferences.stakeUnit.first()
-            val formatted = if (savedStake % 1.0 == 0.0) savedStake.toInt().toString() else savedStake.toString()
-            stakeInput.value = formatted
             marketFilter.value = preferences.defaultMarket.first()
-            sportFilter.value = preferences.defaultSport.first()
         }
         refresh()
     }
@@ -380,10 +313,6 @@ class SurePickViewModel(
         }
     }
 
-    fun setSportFilter(filter: SportFilter) {
-        sportFilter.value = filter
-    }
-
     fun setTierFilter(filter: TierFilter) {
         tierFilter.value = filter
     }
@@ -395,37 +324,6 @@ class SurePickViewModel(
 
     fun selectCardMarket(tipId: String, marketType: MarketType) {
         selectedCardMarkets.value = selectedCardMarkets.value + (tipId to marketType)
-    }
-
-    fun toggleSlipPick(tip: BetTip, marketType: MarketType) {
-        viewModelScope.launch {
-            repository.toggleSlipPick(tip, marketType)
-        }
-    }
-
-    fun removeSlipItem(itemId: String) {
-        viewModelScope.launch {
-            repository.removeSlipItem(itemId)
-        }
-    }
-
-    fun clearSlip() {
-        viewModelScope.launch {
-            repository.clearSlip()
-        }
-    }
-
-    fun loadSafeDoubleIntoSlip() {
-        val topTwo = uiState.value.safeDoublePicks
-        if (topTwo.isEmpty()) return
-        val activeFilterMarket = uiState.value.marketFilter.marketType
-        viewModelScope.launch {
-            repository.clearSlip()
-            topTwo.forEach { tip ->
-                val market = activeFilterMarket ?: tip.primaryMarketType
-                repository.toggleSlipPick(tip, market)
-            }
-        }
     }
 
     fun toggleOddsFormat() {
@@ -453,13 +351,6 @@ class SurePickViewModel(
         }
     }
 
-    fun setDefaultSport(sport: SportFilter) {
-        sportFilter.value = sport
-        viewModelScope.launch {
-            preferences.setDefaultSport(sport)
-        }
-    }
-
     fun clearCacheAndResync() {
         if (isRefreshing.value) return
         viewModelScope.launch {
@@ -472,18 +363,6 @@ class SurePickViewModel(
             }
             isRefreshing.value = false
             isInitialLoading.value = false
-        }
-    }
-
-    fun updateStakeInput(raw: String) {
-        val cleaned = raw.filter { it.isDigit() || it == '.' }
-        if (cleaned.count { it == '.' } <= 1 && cleaned.length <= 7) {
-            stakeInput.value = cleaned
-            cleaned.toDoubleOrNull()?.let { value ->
-                if (value > 0) {
-                    viewModelScope.launch { preferences.setStakeUnit(value) }
-                }
-            }
         }
     }
 
@@ -503,8 +382,7 @@ class SurePickViewModel(
     }
 
     fun regenerateAiCombo(tier: OddTargetTier) {
-        val candidates = uiState.value.upcomingTips.filter { !it.isCustom }
-            .ifEmpty { uiState.value.upcomingTips }
+        val candidates = uiState.value.upcomingTips
         if (candidates.isEmpty() || isGeneratingAiCombo.value) return
         viewModelScope.launch {
             isGeneratingAiCombo.value = true
@@ -518,12 +396,6 @@ class SurePickViewModel(
             } finally {
                 isGeneratingAiCombo.value = false
             }
-        }
-    }
-
-    fun loadAiComboIntoSlip(record: AiComboRecord) {
-        viewModelScope.launch {
-            repository.loadAiComboIntoSlip(record)
         }
     }
 
@@ -541,42 +413,6 @@ class SurePickViewModel(
             } finally {
                 isReviewingPerformance.value = false
             }
-        }
-    }
-
-    fun openCustomSheet() {
-        isCustomSheetOpen.value = true
-    }
-
-    fun closeCustomSheet() {
-        isCustomSheetOpen.value = false
-    }
-
-    fun analyzeCustomMatch(
-        homeTeam: String,
-        awayTeam: String,
-        sport: SportType,
-        homeWins: Int,
-        homeDraws: Int,
-        homeLosses: Int,
-        awayWins: Int,
-        awayDraws: Int,
-        awayLosses: Int
-    ) {
-        val tip = TipEngine.analyzeCustomMatch(
-            homeTeamName = homeTeam,
-            awayTeamName = awayTeam,
-            sport = sport,
-            homeWins = homeWins,
-            homeDraws = homeDraws,
-            homeLosses = homeLosses,
-            awayWins = awayWins,
-            awayDraws = awayDraws,
-            awayLosses = awayLosses
-        )
-        viewModelScope.launch {
-            repository.saveCustomTip(tip)
-            customAnalysisTipId.value = tip.id
         }
     }
 }

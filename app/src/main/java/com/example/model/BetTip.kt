@@ -1,8 +1,7 @@
 package com.example.model
 
 enum class SportType(val displayName: String) {
-    SOCCER("Football"),
-    BASKETBALL("Basketball")
+    SOCCER("Football")
 }
 
 enum class MarketType(val shortLabel: String, val fullLabel: String) {
@@ -74,8 +73,7 @@ data class BetTip(
     val status: MatchStatus,
     val homeScore: Int?,
     val awayScore: Int?,
-    val clockDisplay: String?,
-    val isCustom: Boolean = false
+    val clockDisplay: String?
 ) {
     val allMarkets: List<MarketPick>
         get() = listOf(oneXTwo, overs, ggNg, correctScore)
@@ -90,21 +88,6 @@ data class BetTip(
     val bestPick: MarketPick
         get() = pickFor(primaryMarketType)
 }
-
-data class SlipItem(
-    val id: String,
-    val tipId: String,
-    val leagueName: String,
-    val homeTeam: String,
-    val homeAbbr: String,
-    val homeLogo: String?,
-    val awayTeam: String,
-    val marketType: MarketType,
-    val marketLabel: String,
-    val marketCode: String,
-    val confidencePct: Int,
-    val decimalOdds: Double
-)
 
 fun Double.formatOdds(format: OddsFormat): String {
     return when (format) {

@@ -10,7 +10,6 @@ import com.example.model.MarketPick
 import com.example.model.MarketType
 import com.example.model.MatchStatus
 import com.example.model.OddTargetTier
-import com.example.model.SlipItem
 import com.example.model.SportType
 import com.example.model.TipOutcome
 
@@ -62,25 +61,7 @@ data class BetTipEntity(
     val homeScore: Int?,
     val awayScore: Int?,
     val clockDisplay: String?,
-    val isCustom: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
-)
-
-@Entity(tableName = "slip_items")
-data class SlipItemEntity(
-    @PrimaryKey val id: String,
-    val tipId: String,
-    val leagueName: String,
-    val homeTeam: String,
-    val homeAbbr: String,
-    val homeLogo: String?,
-    val awayTeam: String,
-    val marketType: String,
-    val marketLabel: String,
-    val marketCode: String,
-    val confidencePct: Int,
-    val decimalOdds: Double,
-    val addedAt: Long = System.currentTimeMillis()
 )
 
 fun BetTipEntity.toDomain(): BetTip = BetTip(
@@ -142,8 +123,7 @@ fun BetTipEntity.toDomain(): BetTip = BetTip(
     status = MatchStatus.entries.firstOrNull { it.name == status } ?: MatchStatus.UPCOMING,
     homeScore = homeScore,
     awayScore = awayScore,
-    clockDisplay = clockDisplay,
-    isCustom = isCustom
+    clockDisplay = clockDisplay
 )
 
 fun BetTip.toEntity(): BetTipEntity = BetTipEntity(
@@ -193,23 +173,7 @@ fun BetTip.toEntity(): BetTipEntity = BetTipEntity(
     homeScore = homeScore,
     awayScore = awayScore,
     clockDisplay = clockDisplay,
-    isCustom = isCustom,
     updatedAt = System.currentTimeMillis()
-)
-
-fun SlipItemEntity.toDomain(): SlipItem = SlipItem(
-    id = id,
-    tipId = tipId,
-    leagueName = leagueName,
-    homeTeam = homeTeam,
-    homeAbbr = homeAbbr,
-    homeLogo = homeLogo,
-    awayTeam = awayTeam,
-    marketType = MarketType.entries.firstOrNull { it.name == marketType } ?: MarketType.ONE_X_TWO,
-    marketLabel = marketLabel,
-    marketCode = marketCode,
-    confidencePct = confidencePct,
-    decimalOdds = decimalOdds
 )
 
 @androidx.room.Entity(tableName = "ai_combo_records")

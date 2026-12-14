@@ -25,10 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
@@ -92,14 +90,12 @@ private enum class AiTierFilter(val label: String) {
 fun AiOddPicksScreen(
     state: SurePickUiState,
     onRegenerateCombo: (OddTargetTier) -> Unit,
-    onLoadComboIntoSlip: (AiComboRecord) -> Unit,
     onGenerateReview: () -> Unit,
     onLegClick: (String) -> Unit,
     onRefreshSlate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableStateOf(AiTierFilter.ALL) }
-    var loadedFeedbackId by remember { mutableStateOf<String?>(null) }
 
     val showOdd5 = selectedFilter == AiTierFilter.ALL || selectedFilter == AiTierFilter.ODD_5
     val showOdd510 = selectedFilter == AiTierFilter.ALL || selectedFilter == AiTierFilter.ODD_5_10
@@ -168,13 +164,8 @@ fun AiOddPicksScreen(
                         record = state.todayOdd5Combo,
                         oddsFormat = state.oddsFormat,
                         isGenerating = state.isGeneratingAiCombo,
-                        justLoaded = loadedFeedbackId == state.todayOdd5Combo?.id,
                         hasUpcoming = state.upcomingTips.isNotEmpty(),
                         onRegenerate = { onRegenerateCombo(OddTargetTier.ODD_5) },
-                        onLoadSlip = { record ->
-                            onLoadComboIntoSlip(record)
-                            loadedFeedbackId = record.id
-                        },
                         onLegClick = onLegClick,
                         onRefreshSlate = onRefreshSlate
                     )
@@ -188,13 +179,8 @@ fun AiOddPicksScreen(
                         record = state.todayOdd510Combo,
                         oddsFormat = state.oddsFormat,
                         isGenerating = state.isGeneratingAiCombo,
-                        justLoaded = loadedFeedbackId == state.todayOdd510Combo?.id,
                         hasUpcoming = state.upcomingTips.isNotEmpty(),
                         onRegenerate = { onRegenerateCombo(OddTargetTier.ODD_5_10) },
-                        onLoadSlip = { record ->
-                            onLoadComboIntoSlip(record)
-                            loadedFeedbackId = record.id
-                        },
                         onLegClick = onLegClick,
                         onRefreshSlate = onRefreshSlate
                     )
@@ -208,13 +194,8 @@ fun AiOddPicksScreen(
                         record = state.todayOdd10Combo,
                         oddsFormat = state.oddsFormat,
                         isGenerating = state.isGeneratingAiCombo,
-                        justLoaded = loadedFeedbackId == state.todayOdd10Combo?.id,
                         hasUpcoming = state.upcomingTips.isNotEmpty(),
                         onRegenerate = { onRegenerateCombo(OddTargetTier.ODD_10) },
-                        onLoadSlip = { record ->
-                            onLoadComboIntoSlip(record)
-                            loadedFeedbackId = record.id
-                        },
                         onLegClick = onLegClick,
                         onRefreshSlate = onRefreshSlate
                     )
@@ -376,10 +357,8 @@ private fun DailyTargetComboSection(
     record: AiComboRecord?,
     oddsFormat: OddsFormat,
     isGenerating: Boolean,
-    justLoaded: Boolean,
     hasUpcoming: Boolean,
     onRegenerate: () -> Unit,
-    onLoadSlip: (AiComboRecord) -> Unit,
     onLegClick: (String) -> Unit,
     onRefreshSlate: () -> Unit
 ) {
@@ -518,47 +497,23 @@ private fun DailyTargetComboSection(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                OutlinedButton(
+                    onClick = onRegenerate,
+                    enabled = !isGenerating && hasUpcoming,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("regenerate_${tier.name.lowercase()}_button"),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.6f))
                 ) {
-                    Button(
-                        onClick = { onLoadSlip(record) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("load_slip_${tier.name.lowercase()}_button"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accent,
-                            contentColor = TurfMidnight
-                        )
-                    ) {
-                        Icon(
-                            imageVector = if (justLoaded) Icons.Filled.Check else Icons.Filled.ReceiptLong,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (justLoaded) "Loaded to Slip" else "Load into Slip")
-                    }
-
-                    OutlinedButton(
-                        onClick = onRegenerate,
-                        enabled = !isGenerating && hasUpcoming,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("regenerate_${tier.name.lowercase()}_button"),
-                        border = BorderStroke(1.dp, TurfOutline)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Regenerate ${tier.label}",
-                            tint = IceText,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("New Pick", color = IceText)
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Regenerate ${tier.label}",
+                        tint = accent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Generate New ${tier.label} Selection", color = accent)
                 }
             }
         }

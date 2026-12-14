@@ -23,14 +23,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,7 +58,6 @@ import com.example.model.MarketType
 import com.example.model.OddsFormat
 import com.example.model.formatOdds
 import com.example.ui.MarketFilter
-import com.example.ui.SportFilter
 import com.example.ui.SurePickUiState
 import com.example.ui.TierFilter
 import com.example.ui.components.BetTipCard
@@ -82,13 +78,10 @@ import com.example.ui.theme.TurfOutline
 fun TodayTipsScreen(
     state: SurePickUiState,
     onMarketFilterSelected: (MarketFilter) -> Unit,
-    onSportFilterSelected: (SportFilter) -> Unit,
     onTierFilterSelected: (TierFilter) -> Unit,
-    onOpenCustomMatch: () -> Unit,
     onRefresh: () -> Unit,
     onTipClick: (BetTip) -> Unit,
     onSelectCardMarket: (String, MarketType) -> Unit,
-    onToggleSlipPick: (BetTip, MarketType) -> Unit,
     onOpenCustomerCare: () -> Unit,
     onOpenAiPicks: () -> Unit,
     modifier: Modifier = Modifier
@@ -153,28 +146,17 @@ fun TodayTipsScreen(
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = onOpenCustomMatch,
-                            modifier = Modifier.testTag("empty_custom_match_button"),
-                            border = BorderStroke(1.dp, EmeraldBright)
-                        ) {
-                            Icon(Icons.Filled.Tune, contentDescription = null, tint = EmeraldBright)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Custom Match", color = EmeraldBright)
-                        }
-                        Button(
-                            onClick = onRefresh,
-                            modifier = Modifier.testTag("retry_sync_button"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldBright,
-                                contentColor = TurfMidnight
-                            )
-                        ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.retry))
-                        }
+                    Button(
+                        onClick = onRefresh,
+                        modifier = Modifier.testTag("retry_sync_button"),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldBright,
+                            contentColor = TurfMidnight
+                        )
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.retry))
                     }
                 }
             }
@@ -206,9 +188,7 @@ fun TodayTipsScreen(
                                 tip = banker,
                                 marketType = heroMarket,
                                 oddsFormat = state.oddsFormat,
-                                inSlip = state.isInSlip(banker.id, heroMarket),
-                                onClick = { onTipClick(banker) },
-                                onToggleSlip = { onToggleSlipPick(banker, heroMarket) }
+                                onClick = { onTipClick(banker) }
                             )
                         }
                     }
@@ -227,53 +207,19 @@ fun TodayTipsScreen(
                         )
                     }
 
-                    item(key = "sport_tier_filters") {
-                        SportAndTierFilterBar(
-                            selectedSport = state.sportFilter,
+                    item(key = "tier_filters") {
+                        TierFilterBar(
                             selectedTier = state.tierFilter,
-                            onSportSelected = onSportFilterSelected,
                             onTierSelected = onTierFilterSelected
                         )
                     }
 
                     item(key = "section_header") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "DAILY SLATE (${state.filteredTips.size})",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MutedSlate
-                            )
-                            Surface(
-                                onClick = onOpenCustomMatch,
-                                modifier = Modifier.testTag("custom_match_chip_button"),
-                                shape = RoundedCornerShape(99.dp),
-                                color = EmeraldContainer,
-                                border = BorderStroke(1.dp, EmeraldBright.copy(alpha = 0.5f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Tune,
-                                        contentDescription = null,
-                                        tint = EmeraldBright,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Custom Analysis",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = EmeraldBright,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = "DAILY SLATE (${state.filteredTips.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MutedSlate
+                        )
                     }
 
                     if (state.filteredTips.isEmpty()) {
@@ -281,7 +227,6 @@ fun TodayTipsScreen(
                             EmptySlateCard(
                                 onResetFilters = {
                                     onMarketFilterSelected(MarketFilter.ALL)
-                                    onSportFilterSelected(SportFilter.ALL)
                                     onTierFilterSelected(TierFilter.ALL)
                                 },
                                 onRefresh = onRefresh
@@ -294,10 +239,8 @@ fun TodayTipsScreen(
                                 tip = tip,
                                 selectedMarket = selectedMarket,
                                 oddsFormat = state.oddsFormat,
-                                isInSlip = { market -> state.isInSlip(tip.id, market) },
                                 onCardClick = { onTipClick(tip) },
-                                onMarketTileClick = { market -> onSelectCardMarket(tip.id, market) },
-                                onToggleSlip = { market -> onToggleSlipPick(tip, market) }
+                                onMarketTileClick = { market -> onSelectCardMarket(tip.id, market) }
                             )
                         }
                     }
@@ -320,9 +263,7 @@ private fun BankerHeroCard(
     tip: BetTip,
     marketType: MarketType,
     oddsFormat: OddsFormat,
-    inSlip: Boolean,
-    onClick: () -> Unit,
-    onToggleSlip: () -> Unit
+    onClick: () -> Unit
 ) {
     val pick = tip.pickFor(marketType)
     Surface(
@@ -431,45 +372,17 @@ private fun BankerHeroCard(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${marketType.shortLabel}: ${pick.label}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = GoldBright
-                        )
-                        Text(
-                            text = "Odds ${pick.decimalOdds.formatOdds(oddsFormat)} · ${tip.homeRecord} vs ${tip.awayRecord}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MutedSlate
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    Button(
-                        onClick = onToggleSlip,
-                        modifier = Modifier.testTag("banker_slip_button"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (inSlip) TurfCardElevated else EmeraldBright,
-                            contentColor = if (inSlip) EmeraldBright else TurfMidnight
-                        )
-                    ) {
-                        Icon(
-                            imageVector = if (inSlip) Icons.Filled.Check else Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (inSlip) stringResource(R.string.in_slip) else stringResource(R.string.add_to_slip),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
+                Column {
+                    Text(
+                        text = "${marketType.shortLabel}: ${pick.label}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = GoldBright
+                    )
+                    Text(
+                        text = "Odds ${pick.decimalOdds.formatOdds(oddsFormat)} · ${tip.homeRecord} vs ${tip.awayRecord}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedSlate
+                    )
                 }
             }
         }
@@ -512,10 +425,8 @@ private fun MarketFilterRow(
 }
 
 @Composable
-private fun SportAndTierFilterBar(
-    selectedSport: SportFilter,
+private fun TierFilterBar(
     selectedTier: TierFilter,
-    onSportSelected: (SportFilter) -> Unit,
     onTierSelected: (TierFilter) -> Unit
 ) {
     Row(
@@ -524,27 +435,6 @@ private fun SportAndTierFilterBar(
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        SportFilter.entries.forEach { filter ->
-            val selected = filter == selectedSport
-            FilterChip(
-                selected = selected,
-                onClick = { onSportSelected(filter) },
-                modifier = Modifier.testTag("filter_sport_${filter.name.lowercase()}"),
-                label = { Text(filter.label) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = EmeraldBright.copy(alpha = 0.2f),
-                    selectedLabelColor = EmeraldBright,
-                    containerColor = TurfCard,
-                    labelColor = MutedSlate
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = selected,
-                    borderColor = TurfOutline,
-                    selectedBorderColor = EmeraldBright
-                )
-            )
-        }
         TierFilter.entries.filter { it != TierFilter.ALL }.forEach { tier ->
             val selected = tier == selectedTier
             FilterChip(

@@ -18,11 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material.icons.filled.SportsSoccer
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +44,6 @@ import com.example.model.MarketPick
 import com.example.model.MarketType
 import com.example.model.MatchStatus
 import com.example.model.OddsFormat
-import com.example.model.SportType
 import com.example.model.formatOdds
 import com.example.ui.theme.BankerGold
 import com.example.ui.theme.CoralLoss
@@ -63,7 +58,6 @@ import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.PitchLime
 import com.example.ui.theme.TurfCard
 import com.example.ui.theme.TurfCardElevated
-import com.example.ui.theme.TurfMidnight
 import com.example.ui.theme.TurfOutline
 
 @Composable
@@ -211,7 +205,6 @@ fun MarketTile(
     pick: MarketPick,
     oddsFormat: OddsFormat,
     isSelected: Boolean,
-    isInSlip: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     testTagPrefix: String = "tile"
@@ -254,25 +247,12 @@ fun MarketTile(
                     color = accent,
                     fontWeight = FontWeight.Bold
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (isInSlip) {
-                        Icon(
-                            imageVector = Icons.Filled.Check,
-                            contentDescription = "In slip",
-                            tint = EmeraldBright,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
-                    Text(
-                        text = "${pick.confidencePct}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = IceText,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                Text(
+                    text = "${pick.confidencePct}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = IceText,
+                    fontWeight = FontWeight.Bold
+                )
             }
             Spacer(modifier = Modifier.height(4.dp))
             Row(
@@ -305,7 +285,6 @@ fun MarketTilesGrid(
     tip: BetTip,
     selectedMarket: MarketType,
     oddsFormat: OddsFormat,
-    isInSlip: (MarketType) -> Boolean,
     onMarketTileClick: (MarketType) -> Unit,
     modifier: Modifier = Modifier,
     testTagPrefix: String = "tile_${tip.id}"
@@ -322,7 +301,6 @@ fun MarketTilesGrid(
                 pick = tip.oneXTwo,
                 oddsFormat = oddsFormat,
                 isSelected = selectedMarket == MarketType.ONE_X_TWO,
-                isInSlip = isInSlip(MarketType.ONE_X_TWO),
                 onClick = { onMarketTileClick(MarketType.ONE_X_TWO) },
                 modifier = Modifier.weight(1f),
                 testTagPrefix = testTagPrefix
@@ -331,7 +309,6 @@ fun MarketTilesGrid(
                 pick = tip.overs,
                 oddsFormat = oddsFormat,
                 isSelected = selectedMarket == MarketType.OVERS,
-                isInSlip = isInSlip(MarketType.OVERS),
                 onClick = { onMarketTileClick(MarketType.OVERS) },
                 modifier = Modifier.weight(1f),
                 testTagPrefix = testTagPrefix
@@ -345,7 +322,6 @@ fun MarketTilesGrid(
                 pick = tip.ggNg,
                 oddsFormat = oddsFormat,
                 isSelected = selectedMarket == MarketType.GG_NG,
-                isInSlip = isInSlip(MarketType.GG_NG),
                 onClick = { onMarketTileClick(MarketType.GG_NG) },
                 modifier = Modifier.weight(1f),
                 testTagPrefix = testTagPrefix
@@ -354,7 +330,6 @@ fun MarketTilesGrid(
                 pick = tip.correctScore,
                 oddsFormat = oddsFormat,
                 isSelected = selectedMarket == MarketType.CORRECT_SCORE,
-                isInSlip = isInSlip(MarketType.CORRECT_SCORE),
                 onClick = { onMarketTileClick(MarketType.CORRECT_SCORE) },
                 modifier = Modifier.weight(1f),
                 testTagPrefix = testTagPrefix
@@ -368,23 +343,11 @@ fun BetTipCard(
     tip: BetTip,
     selectedMarket: MarketType,
     oddsFormat: OddsFormat,
-    isInSlip: (MarketType) -> Boolean,
     onCardClick: () -> Unit,
     onMarketTileClick: (MarketType) -> Unit,
-    onToggleSlip: (MarketType) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activePick = tip.pickFor(selectedMarket)
-    val activeInSlip = isInSlip(selectedMarket)
-
-    val slipBg by animateColorAsState(
-        targetValue = if (activeInSlip) EmeraldBright else TurfCardElevated,
-        label = "slipBg"
-    )
-    val slipFg by animateColorAsState(
-        targetValue = if (activeInSlip) TurfMidnight else IceText,
-        label = "slipFg"
-    )
 
     val cardTier = when {
         activePick.confidencePct >= 84 -> ConfidenceTier.BANKER
@@ -402,9 +365,7 @@ fun BetTipCard(
         color = TurfCard,
         border = BorderStroke(
             width = 1.dp,
-            color = if (tip.isCustom) {
-                EmeraldBright.copy(alpha = 0.45f)
-            } else if (cardTier == ConfidenceTier.BANKER) {
+            color = if (cardTier == ConfidenceTier.BANKER) {
                 GoldBright.copy(alpha = 0.35f)
             } else {
                 TurfOutline
@@ -423,11 +384,7 @@ fun BetTipCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        imageVector = when {
-                            tip.isCustom -> Icons.Filled.Tune
-                            tip.sport == SportType.SOCCER -> Icons.Filled.SportsSoccer
-                            else -> Icons.Filled.SportsBasketball
-                        },
+                        imageVector = Icons.Filled.SportsSoccer,
                         contentDescription = tip.sport.displayName,
                         tint = EmeraldBright,
                         modifier = Modifier.size(15.dp)
@@ -514,7 +471,6 @@ fun BetTipCard(
                 tip = tip,
                 selectedMarket = selectedMarket,
                 oddsFormat = oddsFormat,
-                isInSlip = isInSlip,
                 onMarketTileClick = onMarketTileClick
             )
 
@@ -538,38 +494,6 @@ fun BetTipCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Surface(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("toggle_slip_${tip.id}")
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onToggleSlip(selectedMarket) },
-                    shape = RoundedCornerShape(10.dp),
-                    color = slipBg,
-                    border = BorderStroke(1.dp, if (activeInSlip) EmeraldBright else TurfOutline)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (activeInSlip) Icons.Filled.Check else Icons.Filled.Add,
-                            contentDescription = if (activeInSlip) "Remove from slip" else "Add to slip",
-                            tint = slipFg,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (activeInSlip) "In Slip" else "Add ${selectedMarket.shortLabel}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = slipFg,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                 }
             }
         }

@@ -14,17 +14,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -39,15 +34,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.model.BetTip
 import com.example.model.MarketType
-import com.example.model.MatchStatus
 import com.example.model.OddsFormat
-import com.example.model.formatOdds
 import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.IceText
 import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.TurfCard
 import com.example.ui.theme.TurfCardElevated
-import com.example.ui.theme.TurfMidnight
 import com.example.ui.theme.TurfOutline
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,14 +48,11 @@ fun TipDetailSheet(
     tip: BetTip,
     initialMarket: MarketType,
     oddsFormat: OddsFormat,
-    isInSlip: (MarketType) -> Boolean,
-    onDismiss: () -> Unit,
-    onToggleSlip: (MarketType) -> Unit
+    onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedMarket by remember(tip.id, initialMarket) { mutableStateOf(initialMarket) }
     val activePick = tip.pickFor(selectedMarket)
-    val activeInSlip = isInSlip(selectedMarket)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -150,7 +139,7 @@ fun TipDetailSheet(
             Spacer(modifier = Modifier.height(18.dp))
 
             Text(
-                text = "TAP ANY MARKET TILE TO SELECT OR ADD TO SLIP",
+                text = "TAP ANY MARKET TILE TO INSPECT",
                 style = MaterialTheme.typography.labelSmall,
                 color = MutedSlate
             )
@@ -160,7 +149,6 @@ fun TipDetailSheet(
                 tip = tip,
                 selectedMarket = selectedMarket,
                 oddsFormat = oddsFormat,
-                isInSlip = isInSlip,
                 onMarketTileClick = { market -> selectedMarket = market },
                 testTagPrefix = "detail_tile"
             )
@@ -226,43 +214,6 @@ fun TipDetailSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MutedSlate
                         )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (tip.status != MatchStatus.FINISHED) {
-                val ctaLabel = "${selectedMarket.shortLabel}: ${activePick.label} (${activePick.decimalOdds.formatOdds(oddsFormat)})"
-                if (activeInSlip) {
-                    OutlinedButton(
-                        onClick = { onToggleSlip(selectedMarket) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("detail_toggle_slip_button"),
-                        border = BorderStroke(1.dp, EmeraldBright),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldBright)
-                    ) {
-                        Icon(Icons.Filled.Check, contentDescription = null)
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text("Remove $ctaLabel")
-                    }
-                } else {
-                    Button(
-                        onClick = { onToggleSlip(selectedMarket) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("detail_toggle_slip_button"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldBright,
-                            contentColor = TurfMidnight
-                        )
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text("Add $ctaLabel")
                     }
                 }
             }
