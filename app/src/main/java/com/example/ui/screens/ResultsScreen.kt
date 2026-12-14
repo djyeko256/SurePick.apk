@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
@@ -157,53 +155,6 @@ fun ResultsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = IceText
                             )
-                        }
-                    }
-                }
-            }
-
-            if (state.odd5Stats.totalTickets > 0 || state.odd510Stats.totalTickets > 0 || state.odd10Stats.totalTickets > 0) {
-                item(key = "odd5_odd10_summary") {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = TurfCard,
-                        border = BorderStroke(1.dp, TurfOutline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "AI 5-10 ODDS PERFORMANCE",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = GoldBright
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                StatPill(
-                                    label = "ODD 5 (${state.odd5Stats.wonTickets}W/${state.odd5Stats.lostTickets}L)",
-                                    value = "${state.odd5Stats.legWinRatePct}% Legs",
-                                    bg = EmeraldContainer,
-                                    fg = EmeraldBright
-                                )
-                                StatPill(
-                                    label = "5-10 (${state.odd510Stats.wonTickets}W/${state.odd510Stats.lostTickets}L)",
-                                    value = "${state.odd510Stats.legWinRatePct}% Legs",
-                                    bg = EmeraldContainer,
-                                    fg = EmeraldBright
-                                )
-                                StatPill(
-                                    label = "ODD 10 (${state.odd10Stats.wonTickets}W/${state.odd10Stats.lostTickets}L)",
-                                    value = "${state.odd10Stats.legWinRatePct}% Legs",
-                                    bg = CoralContainer.copy(alpha = 0.35f),
-                                    fg = GoldBright
-                                )
-                            }
                         }
                     }
                 }

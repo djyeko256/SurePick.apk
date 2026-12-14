@@ -14,7 +14,7 @@
     <string name="odds_format_decimal">Decimal (1.85)</string>
     <string name="odds_format_american">American (-118)</string>
     <string name="customer_care_title">Customer Care</string>
-    <string name="customer_care_subtitle">Need help with daily picks, 5-10 odds, or live predictions? Reach our support desk directly on WhatsApp.</string>
+    <string name="customer_care_subtitle">Need help with daily football picks or live predictions? Reach our support desk directly on WhatsApp.</string>
     <string name="customer_care_whatsapp_label">WhatsApp Support</string>
     <string name="customer_care_whatsapp_number">0749396000</string>
     <string name="customer_care_chat_whatsapp">Chat on WhatsApp</string>
@@ -29,7 +29,8 @@
     <string name="settings_storage_header">SLATE &amp; STORAGE</string>
     <string name="settings_support_header">CUSTOMER CARE</string>
     <string name="settings_about_header">ABOUT SUREPICK</string>
-    <string name="nav_ai_picks">AI 5/10</string>
-    <string name="ai_firebase_notice">AI features require Firebase. Showing sample AI previews built from live match data.</string>
-    <string name="ai_sample_badge">SAMPLE AI PREVIEW</string>
+    <string name="nav_vip">VIP</string>
+    <string name="vip_title">VIP Packages</string>
+    <string name="vip_subtitle">Structured ODD2+, ODD4+, ODD10+, OMEGA30+, and Pending match packages curated from live football probabilities.</string>
+    <string name="vip_whatsapp_cta">Join VIP</string>
 </resources>

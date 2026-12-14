@@ -11,7 +11,6 @@ import com.example.data.NetworkClient
 import com.example.data.TipsRepository
 import com.example.data.local.AppDatabase
 import com.example.data.local.UserPreferencesRepository
-import com.example.domain.PlaceholderAiComboRepository
 import com.example.ui.SurePickApp
 import com.example.ui.SurePickViewModel
 import com.example.ui.SurePickViewModelFactory
@@ -29,14 +28,12 @@ class MainActivity : ComponentActivity() {
                 val appContext = applicationContext
                 val factory = remember {
                     val database = AppDatabase.getInstance(appContext)
-                    val aiComboRepository = PlaceholderAiComboRepository()
                     val repository = TipsRepository(
                         api = NetworkClient.espnApi,
-                        dao = database.betTipDao(),
-                        aiComboRepository = aiComboRepository
+                        dao = database.betTipDao()
                     )
                     val prefs = UserPreferencesRepository(appContext)
-                    SurePickViewModelFactory(repository, prefs, aiComboRepository)
+                    SurePickViewModelFactory(repository, prefs)
                 }
                 val viewModel: SurePickViewModel = viewModel(factory = factory)
                 SurePickApp(viewModel = viewModel)

@@ -62,8 +62,13 @@ import com.example.ui.theme.TurfOutline
 const val CUSTOMER_CARE_DISPLAY_NUMBER = "0749396000"
 const val CUSTOMER_CARE_WA_NUMBER = "256749396000"
 
-fun openCustomerCareWhatsApp(context: Context): Boolean {
-    val message = Uri.encode("Hello SurePick Customer Care, I need assistance.")
+fun openCustomerCareWhatsApp(context: Context, packageName: String? = null): Boolean {
+    val rawMessage = if (packageName.isNullOrBlank()) {
+        "Hello SurePick Customer Care, I need assistance."
+    } else {
+        "Hello SurePick VIP Desk, I would like access to $packageName."
+    }
+    val message = Uri.encode(rawMessage)
     val waUri = Uri.parse("https://wa.me/$CUSTOMER_CARE_WA_NUMBER?text=$message")
     val intent = Intent(Intent.ACTION_VIEW, waUri).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -8,15 +8,16 @@ import com.example.data.remote.EspnStatus
 import com.example.data.remote.EspnStatusType
 import com.example.data.remote.EspnTeam
 import com.example.data.remote.TrackedLeague
-import com.example.domain.OddComboSelector
 import com.example.domain.TipEngine
-import com.example.model.AiComboLeg
-import com.example.model.AiComboRecord
+import com.example.domain.VipPackageEngine
 import com.example.model.MarketType
 import com.example.model.MatchStatus
-import com.example.model.OddTargetTier
 import com.example.model.OddsFormat
 import com.example.model.TipOutcome
+import com.example.model.VipPackageLeg
+import com.example.model.VipPackageStatus
+import com.example.model.VipPackageTicket
+import com.example.model.VipPackageType
 import com.example.model.formatOdds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -88,57 +89,61 @@ class TipEngineTest {
     }
 
     @Test
-    fun oddComboSelector_buildsDistinctMatchOdd5AndOdd10Tickets() {
-        val candidates = (1..6).mapNotNull { idx ->
+    fun vipPackageEngine_buildsOdd2Odd3Odd4Odd10AndPendingPackages() {
+        val candidates = (1..7).mapNotNull { idx ->
             val event = EspnEvent(
-                id = "match_$idx",
-                date = "2026-12-12T15:00Z",
+                id = "vip_match_$idx",
+                date = "2026-12-14T18:00Z",
                 competitions = listOf(
                     EspnCompetition(
                         competitors = listOf(
                             EspnCompetitor(
                                 homeAway = "home",
                                 team = EspnTeam(displayName = "Home$idx", abbreviation = "HM$idx"),
-                                records = listOf(EspnRecord(type = "total", summary = "${9 + (idx % 3)}-3-3")),
+                                records = listOf(EspnRecord(type = "total", summary = "${8 + (idx % 4)}-3-3")),
                                 form = "WWDWL"
                             ),
                             EspnCompetitor(
                                 homeAway = "away",
                                 team = EspnTeam(displayName = "Away$idx", abbreviation = "AW$idx"),
-                                records = listOf(EspnRecord(type = "total", summary = "${4 + (idx % 4)}-7-4")),
+                                records = listOf(EspnRecord(type = "total", summary = "${4 + (idx % 3)}-6-4")),
                                 form = "LDWLW"
                             )
                         )
                     )
                 ),
                 status = EspnStatus(
-                    type = EspnStatusType(state = "pre", completed = false, shortDetail = "15:00")
+                    type = EspnStatusType(state = "pre", completed = false, shortDetail = "18:00")
                 )
             )
-            TipEngine.analyzeEvent(event, premierLeague, "20261212")
+            TipEngine.analyzeEvent(event, premierLeague, "20261214")
         }
 
-        val odd5Legs = OddComboSelector.selectLegs(candidates, OddTargetTier.ODD_5)
-        val odd510Legs = OddComboSelector.selectLegs(candidates, OddTargetTier.ODD_5_10)
-        val odd10Legs = OddComboSelector.selectLegs(candidates, OddTargetTier.ODD_10)
+        val odd2 = VipPackageEngine.buildPackage(VipPackageType.ODD_2_PLUS, candidates, "20261214", "Today")
+        val odd4 = VipPackageEngine.buildPackage(VipPackageType.ODD_4_PLUS, candidates, "20261214", "Today")
+        val odd10 = VipPackageEngine.buildPackage(VipPackageType.ODD_10_PLUS, candidates, "20261214", "Today")
+        val omega30 = VipPackageEngine.buildPackage(VipPackageType.OMEGA_30_PLUS, candidates, "20261214", "Today")
+        val pending = VipPackageEngine.buildPendingPackage(listOf(odd2, odd4, odd10, omega30), candidates, "20261214", "Active Queue")
 
-        assertTrue(odd5Legs.size in 2..4)
-        assertTrue(odd510Legs.size in 3..5)
-        assertTrue(odd10Legs.size in 3..5)
-        assertEquals(odd5Legs.size, odd5Legs.map { it.tipId }.distinct().size)
-        assertEquals(odd510Legs.size, odd510Legs.map { it.tipId }.distinct().size)
-        assertEquals(odd10Legs.size, odd10Legs.map { it.tipId }.distinct().size)
-        val odd5Total = OddComboSelector.computeCombinedOdds(odd5Legs)
-        val odd510Total = OddComboSelector.computeCombinedOdds(odd510Legs)
-        val odd10Total = OddComboSelector.computeCombinedOdds(odd10Legs)
-        assertTrue(odd5Total >= 2.5)
-        assertTrue(odd510Total >= odd5Total)
-        assertTrue(odd10Total >= odd5Total)
+        assertTrue(odd2.legs.size >= 2)
+        assertTrue(odd4.legs.size >= 2)
+        assertTrue(odd10.legs.size >= 3)
+        assertTrue(omega30.legs.size >= 4)
+        assertEquals(odd2.legs.size, odd2.legs.map { it.tipId }.distinct().size)
+        assertEquals(odd10.legs.size, odd10.legs.map { it.tipId }.distinct().size)
+        assertEquals(omega30.legs.size, omega30.legs.map { it.tipId }.distinct().size)
+        assertTrue(odd2.combinedOdds >= 2.0)
+        assertTrue(odd4.combinedOdds >= 4.0)
+        assertTrue(odd10.combinedOdds >= 10.0)
+        assertTrue(omega30.combinedOdds >= 30.0)
+        assertEquals(VipPackageStatus.PENDING, pending.status)
+        assertTrue(pending.legs.isNotEmpty())
+        assertTrue(pending.legs.all { it.outcome == TipOutcome.PENDING })
     }
 
     @Test
-    fun performanceStats_computesTicketAndLegRatesCorrectly() {
-        val wonLeg = AiComboLeg(
+    fun vipPackageTicket_computesWonLostAndPendingStatuses() {
+        val baseLeg = VipPackageLeg(
             tipId = "1",
             leagueName = "Premier League",
             homeTeam = "Arsenal",
@@ -146,49 +151,36 @@ class TipEngineTest {
             homeLogo = null,
             awayTeam = "Chelsea",
             kickoffDisplay = "15:00",
+            matchStatus = MatchStatus.FINISHED,
+            clockDisplay = "FT",
             marketType = MarketType.ONE_X_TWO,
-            pickLabel = "Arsenal Win",
+            pickLabel = "Arsenal Win (1)",
             pickCode = "1",
-            confidencePct = 80,
-            decimalOdds = 2.25,
+            confidencePct = 82,
+            decimalOdds = 1.65,
             outcome = TipOutcome.WON
         )
-        val wonLeg2 = wonLeg.copy(tipId = "2", decimalOdds = 2.30, outcome = TipOutcome.WON)
-        val lostLeg = wonLeg.copy(tipId = "3", decimalOdds = 2.00, outcome = TipOutcome.LOST)
-
-        val records = listOf(
-            AiComboRecord(
-                id = "20261212_ODD_5",
-                dateKey = "20261212",
-                dateLabel = "Yesterday",
-                tier = OddTargetTier.ODD_5,
-                combinedOdds = 5.18,
-                avgConfidencePct = 80,
-                legs = listOf(wonLeg, wonLeg2),
-                aiRationale = "Sample",
-                isPlaceholderAi = true
-            ),
-            AiComboRecord(
-                id = "20261211_ODD_5",
-                dateKey = "20261211",
-                dateLabel = "Dec 11",
-                tier = OddTargetTier.ODD_5,
-                combinedOdds = 4.90,
-                avgConfidencePct = 78,
-                legs = listOf(wonLeg, lostLeg),
-                aiRationale = "Sample",
-                isPlaceholderAi = true
-            )
+        val wonTicket = VipPackageTicket(
+            id = "t_won",
+            dateKey = "20261213",
+            dateLabel = "Yesterday",
+            packageType = VipPackageType.ODD_2_PLUS,
+            combinedOdds = 2.72,
+            avgConfidencePct = 81,
+            legs = listOf(baseLeg, baseLeg.copy(tipId = "2")),
+            analysisSummary = "Won"
+        )
+        val pendingTicket = wonTicket.copy(
+            id = "t_pending",
+            legs = listOf(baseLeg, baseLeg.copy(tipId = "2", outcome = TipOutcome.PENDING))
+        )
+        val lostTicket = wonTicket.copy(
+            id = "t_lost",
+            legs = listOf(baseLeg, baseLeg.copy(tipId = "2", outcome = TipOutcome.LOST))
         )
 
-        val stats = OddComboSelector.computePerformanceStats(OddTargetTier.ODD_5, records)
-        assertEquals(2, stats.totalTickets)
-        assertEquals(1, stats.wonTickets)
-        assertEquals(1, stats.lostTickets)
-        assertEquals(50, stats.ticketWinRatePct)
-        assertEquals(3, stats.wonLegs)
-        assertEquals(4, stats.gradedLegs)
-        assertEquals(75, stats.legWinRatePct)
-        assertEquals(3.18, stats.netUnits, 0.01)
+        assertEquals(VipPackageStatus.WON, wonTicket.status)
+        assertEquals(VipPackageStatus.PENDING, pendingTicket.status)
+        assertEquals(VipPackageStatus.LOST, lostTicket.status)
     }
 }

@@ -23,12 +23,15 @@ interface BetTipDao {
     @Query("DELETE FROM bet_tips")
     suspend fun clearCachedTips()
 
-    @Query("SELECT * FROM ai_combo_records ORDER BY dateKey DESC, tier ASC")
-    fun observeAiCombos(): Flow<List<AiComboEntity>>
+    @Query("SELECT * FROM vip_packages ORDER BY dateKey DESC, createdAt ASC")
+    fun observeVipPackages(): Flow<List<VipPackageEntity>>
 
-    @Query("SELECT COUNT(*) FROM ai_combo_records WHERE id = :id")
-    suspend fun countAiCombo(id: String): Int
+    @Query("SELECT COUNT(*) FROM vip_packages WHERE id = :id")
+    suspend fun countVipPackage(id: String): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertAiCombo(combo: AiComboEntity)
+    suspend fun upsertVipPackage(pkg: VipPackageEntity)
+
+    @Query("DELETE FROM vip_packages")
+    suspend fun clearVipPackages()
 }

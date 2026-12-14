@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,6 +57,7 @@ import com.example.R
 import com.example.model.BetTip
 import com.example.model.MarketType
 import com.example.model.OddsFormat
+import com.example.model.VipPackageType
 import com.example.model.formatOdds
 import com.example.ui.MarketFilter
 import com.example.ui.SurePickUiState
@@ -83,7 +85,7 @@ fun TodayTipsScreen(
     onTipClick: (BetTip) -> Unit,
     onSelectCardMarket: (String, MarketType) -> Unit,
     onOpenCustomerCare: () -> Unit,
-    onOpenAiPicks: () -> Unit,
+    onOpenVipPackage: (VipPackageType?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -193,10 +195,10 @@ fun TodayTipsScreen(
                         }
                     }
 
-                    item(key = "daily_5_10_shortcut") {
-                        DailyFiveToTenShortcutCard(
+                    item(key = "vip_packages_strip") {
+                        VipPackagesStripCard(
                             state = state,
-                            onOpenAiPicks = onOpenAiPicks
+                            onOpenVipPackage = onOpenVipPackage
                         )
                     }
 
@@ -560,19 +562,19 @@ private fun DisclaimerCard() {
 }
 
 @Composable
-private fun DailyFiveToTenShortcutCard(
+private fun VipPackagesStripCard(
     state: SurePickUiState,
-    onOpenAiPicks: () -> Unit
+    onOpenVipPackage: (VipPackageType?) -> Unit
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("today_5_10_shortcut_card")
+            .testTag("today_vip_packages_card")
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onOpenAiPicks),
+            .clickable { onOpenVipPackage(null) },
         shape = RoundedCornerShape(14.dp),
         color = TurfCard,
-        border = BorderStroke(1.dp, EmeraldBright.copy(alpha = 0.4f))
+        border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.45f))
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -588,20 +590,20 @@ private fun DailyFiveToTenShortcutCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
+                        imageVector = Icons.Filled.WorkspacePremium,
                         contentDescription = null,
                         tint = GoldBright,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "DAILY 5-10 ODDS SELECTIONS",
+                        text = "VIP PACKAGES",
                         style = MaterialTheme.typography.labelMedium,
                         color = GoldBright,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Text(
-                    text = "Open >",
+                    text = "Open VIP >",
                     style = MaterialTheme.typography.labelMedium,
                     color = EmeraldBright,
                     fontWeight = FontWeight.Bold
@@ -609,68 +611,66 @@ private fun DailyFiveToTenShortcutCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TargetPill(
-                    label = "Odd 5",
-                    value = state.todayOdd5Combo?.let {
-                        "${it.combinedOdds.formatOdds(state.oddsFormat)}x"
-                    } ?: "~5.0x",
-                    accent = EmeraldBright,
-                    modifier = Modifier.weight(1f)
-                )
-                TargetPill(
-                    label = "5-10 Odds",
-                    value = state.todayOdd510Combo?.let {
-                        "${it.combinedOdds.formatOdds(state.oddsFormat)}x"
-                    } ?: "5-10x",
-                    accent = EmeraldBright,
-                    modifier = Modifier.weight(1f)
-                )
-                TargetPill(
-                    label = "Odd 10",
-                    value = state.todayOdd10Combo?.let {
-                        "${it.combinedOdds.formatOdds(state.oddsFormat)}x"
-                    } ?: "~10.0x",
-                    accent = GoldBright,
-                    modifier = Modifier.weight(1f)
-                )
+                VipPackageType.entries.forEach { pkgType ->
+                    val activeTicket = if (pkgType == VipPackageType.PENDING) {
+                        state.pendingVipPackage
+                    } else {
+                        state.activeVipPackages.firstOrNull { it.packageType == pkgType }
+                    }
+                    val subtitle = when {
+                        pkgType == VipPackageType.PENDING -> {
+                            val count = activeTicket?.pendingLegsCount ?: 0
+                            "$count Queue"
+                        }
+                        activeTicket != null && activeTicket.combinedOdds > 0.0 -> {
+                            "${activeTicket.combinedOdds.formatOdds(state.oddsFormat)}x"
+                        }
+                        else -> pkgType.shortCode
+                    }
+                    val pillColor = if (
+                        pkgType == VipPackageType.PENDING ||
+                        pkgType == VipPackageType.ODD_10_PLUS ||
+                        pkgType == VipPackageType.OMEGA_30_PLUS
+                    ) {
+                        GoldBright
+                    } else {
+                        EmeraldBright
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onOpenVipPackage(pkgType) }
+                            .testTag("today_vip_pill_${pkgType.name.lowercase()}"),
+                        shape = RoundedCornerShape(10.dp),
+                        color = TurfCardElevated,
+                        border = BorderStroke(1.dp, TurfOutline)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = pkgType.shortCode,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MutedSlate,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = pillColor,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun TargetPill(
-    label: String,
-    value: String,
-    accent: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = TurfCardElevated,
-        border = BorderStroke(1.dp, TurfOutline)
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MutedSlate,
-                maxLines = 1
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall,
-                color = accent,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
         }
     }
 }

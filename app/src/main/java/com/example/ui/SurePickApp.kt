@@ -14,16 +14,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Today
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,10 +61,10 @@ import com.example.R
 import com.example.model.OddsFormat
 import com.example.ui.components.CustomerCareSheet
 import com.example.ui.components.TipDetailSheet
-import com.example.ui.screens.AiOddPicksScreen
 import com.example.ui.screens.ResultsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TodayTipsScreen
+import com.example.ui.screens.VipPackagesScreen
 import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.EmeraldContainer
 import com.example.ui.theme.IceText
@@ -75,7 +75,7 @@ import com.example.ui.theme.TurfOutline
 import com.example.ui.theme.TurfSurface
 
 const val ROUTE_TODAY = "today"
-const val ROUTE_AI_PICKS = "ai_picks"
+const val ROUTE_VIP = "vip"
 const val ROUTE_RESULTS = "results"
 const val ROUTE_SETTINGS = "settings"
 
@@ -88,7 +88,7 @@ private data class NavTab(
 
 private val navTabs = listOf(
     NavTab(ROUTE_TODAY, R.string.nav_today, Icons.Filled.Today, Icons.Outlined.Today),
-    NavTab(ROUTE_AI_PICKS, R.string.nav_ai_picks, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
+    NavTab(ROUTE_VIP, R.string.nav_vip, Icons.Filled.WorkspacePremium, Icons.Outlined.WorkspacePremium),
     NavTab(ROUTE_RESULTS, R.string.nav_results, Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents),
     NavTab(ROUTE_SETTINGS, R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings)
 )
@@ -277,16 +277,20 @@ fun SurePickApp(viewModel: SurePickViewModel) {
                             onTipClick = viewModel::openTipDetail,
                             onSelectCardMarket = viewModel::selectCardMarket,
                             onOpenCustomerCare = { isCustomerCareOpen = true },
-                            onOpenAiPicks = { navigateToTab(ROUTE_AI_PICKS) }
+                            onOpenVipPackage = { pkgType ->
+                                viewModel.openVipFilter(pkgType)
+                                navigateToTab(ROUTE_VIP)
+                            }
                         )
                     }
-                    composable(ROUTE_AI_PICKS) {
-                        AiOddPicksScreen(
+                    composable(ROUTE_VIP) {
+                        VipPackagesScreen(
                             state = uiState,
-                            onRegenerateCombo = viewModel::regenerateAiCombo,
-                            onGenerateReview = viewModel::generatePerformanceReview,
+                            onSelectFilter = viewModel::selectVipFilter,
+                            onRegeneratePackage = viewModel::regenerateVipPackage,
                             onLegClick = viewModel::openTipDetailById,
-                            onRefreshSlate = viewModel::refresh
+                            onRefreshSlate = viewModel::refresh,
+                            onOpenCustomerCare = { isCustomerCareOpen = true }
                         )
                     }
                     composable(ROUTE_RESULTS) {

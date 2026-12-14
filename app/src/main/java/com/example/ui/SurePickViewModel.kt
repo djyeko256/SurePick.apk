@@ -5,18 +5,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.TipsRepository
 import com.example.data.local.UserPreferencesRepository
-import com.example.domain.AiComboRepository
-import com.example.domain.OddComboSelector
-import com.example.domain.PlaceholderAiComboRepository
-import com.example.model.AiComboRecord
-import com.example.model.AiPerformanceReview
+import com.example.domain.VipPackageEngine
 import com.example.model.BetTip
 import com.example.model.ConfidenceTier
 import com.example.model.MarketType
-import com.example.model.OddTargetTier
 import com.example.model.OddsFormat
-import com.example.model.TierPerformanceStats
 import com.example.model.TipOutcome
+import com.example.model.VipPackageTicket
+import com.example.model.VipPackageType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,49 +52,10 @@ data class SurePickUiState(
     val oddsFormat: OddsFormat = OddsFormat.DECIMAL,
     val defaultMarket: MarketFilter = MarketFilter.ALL,
     val selectedTip: BetTip? = null,
-    val aiComboRecords: List<AiComboRecord> = emptyList(),
-    val todayOdd5Combo: AiComboRecord? = null,
-    val todayOdd510Combo: AiComboRecord? = null,
-    val todayOdd10Combo: AiComboRecord? = null,
-    val odd5Stats: TierPerformanceStats = TierPerformanceStats(
-        tier = OddTargetTier.ODD_5,
-        totalTickets = 0,
-        wonTickets = 0,
-        lostTickets = 0,
-        pendingTickets = 0,
-        totalLegs = 0,
-        wonLegs = 0,
-        gradedLegs = 0,
-        avgTicketOdds = 0.0,
-        netUnits = 0.0
-    ),
-    val odd510Stats: TierPerformanceStats = TierPerformanceStats(
-        tier = OddTargetTier.ODD_5_10,
-        totalTickets = 0,
-        wonTickets = 0,
-        lostTickets = 0,
-        pendingTickets = 0,
-        totalLegs = 0,
-        wonLegs = 0,
-        gradedLegs = 0,
-        avgTicketOdds = 0.0,
-        netUnits = 0.0
-    ),
-    val odd10Stats: TierPerformanceStats = TierPerformanceStats(
-        tier = OddTargetTier.ODD_10,
-        totalTickets = 0,
-        wonTickets = 0,
-        lostTickets = 0,
-        pendingTickets = 0,
-        totalLegs = 0,
-        wonLegs = 0,
-        gradedLegs = 0,
-        avgTicketOdds = 0.0,
-        netUnits = 0.0
-    ),
-    val aiPerformanceReview: AiPerformanceReview? = null,
-    val isGeneratingAiCombo: Boolean = false,
-    val isReviewingPerformance: Boolean = false
+    val selectedVipFilter: VipPackageType? = null,
+    val activeVipPackages: List<VipPackageTicket> = emptyList(),
+    val pendingVipPackage: VipPackageTicket? = null,
+    val settledVipPackages: List<VipPackageTicket> = emptyList()
 ) {
     fun activeMarketFor(tip: BetTip): MarketType {
         return selectedCardMarkets[tip.id]
@@ -109,8 +66,7 @@ data class SurePickUiState(
 
 class SurePickViewModel(
     private val repository: TipsRepository,
-    private val preferences: UserPreferencesRepository,
-    private val aiComboRepository: AiComboRepository = PlaceholderAiComboRepository()
+    private val preferences: UserPreferencesRepository
 ) : ViewModel() {
 
     private val isInitialLoading = MutableStateFlow(true)
@@ -120,10 +76,8 @@ class SurePickViewModel(
     private val marketFilter = MutableStateFlow(MarketFilter.ALL)
     private val selectedCardMarkets = MutableStateFlow<Map<String, MarketType>>(emptyMap())
     private val selectedTipId = MutableStateFlow<String?>(null)
-    private val aiPerformanceReview = MutableStateFlow<AiPerformanceReview?>(null)
-    private val isGeneratingAiCombo = MutableStateFlow(false)
-    private val isReviewingPerformance = MutableStateFlow(false)
-    private var comboVariationSeed = 1
+    private val selectedVipFilter = MutableStateFlow<VipPackageType?>(null)
+    private var vipVariationSeed = 1
 
     private data class FilterState(
         val tier: TierFilter,
@@ -160,51 +114,33 @@ class SurePickViewModel(
         val initialLoading: Boolean,
         val refreshing: Boolean,
         val error: String?,
-        val selectedId: String?
+        val selectedId: String?,
+        val vipFilter: VipPackageType?
     )
 
     private val modalAndSyncFlow = combine(
         combine(isInitialLoading, isRefreshing, errorMessage) { initLoad, refresh, err ->
             Triple(initLoad, refresh, err)
         },
-        selectedTipId
-    ) { (initLoad, refresh, err), selId ->
+        selectedTipId,
+        selectedVipFilter
+    ) { (initLoad, refresh, err), selId, vipFilter ->
         ModalAndSyncState(
             initialLoading = initLoad,
             refreshing = refresh,
             error = err,
-            selectedId = selId
-        )
-    }
-
-    private data class AiFlowState(
-        val combos: List<AiComboRecord>,
-        val review: AiPerformanceReview?,
-        val generating: Boolean,
-        val reviewing: Boolean
-    )
-
-    private val aiStateFlow = combine(
-        repository.aiCombos,
-        combine(aiPerformanceReview, isGeneratingAiCombo, isReviewingPerformance) { rev, gen, reviewing ->
-            Triple(rev, gen, reviewing)
-        }
-    ) { combos, (rev, gen, reviewing) ->
-        AiFlowState(
-            combos = combos,
-            review = rev,
-            generating = gen,
-            reviewing = reviewing
+            selectedId = selId,
+            vipFilter = vipFilter
         )
     }
 
     val uiState: StateFlow<SurePickUiState> = combine(
         repository.upcomingAndLiveTips,
         repository.finishedTips,
-        aiStateFlow,
+        repository.vipPackages,
         filterFlow,
         modalAndSyncFlow
-    ) { upcoming, finished, aiState, filters, modalSync ->
+    ) { upcoming, finished, storedVipPackages, filters, modalSync ->
         val focusMarket = filters.market.marketType
         val sortedUpcoming = upcoming.sortedWith(
             compareByDescending<BetTip> { tip ->
@@ -233,30 +169,62 @@ class SurePickViewModel(
         val allKnownById = allKnown.associateBy { it.id }
         val activeSelected = modalSync.selectedId?.let { id -> allKnownById[id] }
 
-        // Reactively sync every AI combo leg's live outcome against latest ESPN fixtures
-        val syncedCombos = aiState.combos.map { record ->
-            val updatedLegs = record.legs.map { leg ->
-                val latestPick = allKnownById[leg.tipId]?.pickFor(leg.marketType)
-                if (latestPick != null) leg.copy(outcome = latestPick.outcome) else leg
-            }
-            record.copy(legs = updatedLegs)
-        }
-
         val todayKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
             .format(java.util.Date())
-        val todayOdd5 = syncedCombos.firstOrNull {
-            it.dateKey == todayKey && it.tier == OddTargetTier.ODD_5
-        } ?: syncedCombos.firstOrNull { it.tier == OddTargetTier.ODD_5 }
-        val todayOdd510 = syncedCombos.firstOrNull {
-            it.dateKey == todayKey && it.tier == OddTargetTier.ODD_5_10
-        } ?: syncedCombos.firstOrNull { it.tier == OddTargetTier.ODD_5_10 }
-        val todayOdd10 = syncedCombos.firstOrNull {
-            it.dateKey == todayKey && it.tier == OddTargetTier.ODD_10
-        } ?: syncedCombos.firstOrNull { it.tier == OddTargetTier.ODD_10 }
 
-        val odd5Stats = OddComboSelector.computePerformanceStats(OddTargetTier.ODD_5, syncedCombos)
-        val odd510Stats = OddComboSelector.computePerformanceStats(OddTargetTier.ODD_5_10, syncedCombos)
-        val odd10Stats = OddComboSelector.computePerformanceStats(OddTargetTier.ODD_10, syncedCombos)
+        val syncedVipTickets = storedVipPackages.map { ticket ->
+            val updatedLegs = ticket.legs.map { leg ->
+                val latestTip = allKnownById[leg.tipId]
+                val latestPick = latestTip?.pickFor(leg.marketType)
+                if (latestTip != null && latestPick != null) {
+                    leg.copy(
+                        outcome = latestPick.outcome,
+                        matchStatus = latestTip.status,
+                        clockDisplay = latestTip.clockDisplay
+                    )
+                } else {
+                    leg
+                }
+            }
+            ticket.copy(legs = updatedLegs)
+        }
+
+        val oddsTiers = listOf(
+            VipPackageType.ODD_2_PLUS,
+            VipPackageType.ODD_4_PLUS,
+            VipPackageType.ODD_10_PLUS,
+            VipPackageType.OMEGA_30_PLUS
+        )
+
+        val activeVipByTier = oddsTiers.mapNotNull { tier ->
+            val fromStore = syncedVipTickets.firstOrNull {
+                it.dateKey == todayKey && it.packageType == tier
+            } ?: syncedVipTickets.firstOrNull { it.packageType == tier }
+
+            if (fromStore != null && fromStore.legs.isNotEmpty()) {
+                fromStore
+            } else if (sortedUpcoming.isNotEmpty()) {
+                VipPackageEngine.buildPackage(
+                    type = tier,
+                    candidates = sortedUpcoming,
+                    dateKey = todayKey,
+                    dateLabel = "Today"
+                ).takeIf { it.legs.isNotEmpty() }
+            } else {
+                null
+            }
+        }
+
+        val pendingPackage = VipPackageEngine.buildPendingPackage(
+            activeTickets = activeVipByTier,
+            upcomingTips = sortedUpcoming,
+            dateKey = todayKey,
+            dateLabel = "Active Queue"
+        )
+
+        val settledVips = syncedVipTickets
+            .filter { it.dateKey != todayKey }
+            .sortedWith(compareByDescending<VipPackageTicket> { it.dateKey }.thenBy { it.packageType.ordinal })
 
         SurePickUiState(
             isInitialLoading = modalSync.initialLoading && sortedUpcoming.isEmpty() && finished.isEmpty(),
@@ -275,16 +243,10 @@ class SurePickViewModel(
             oddsFormat = filters.oddsFormat,
             defaultMarket = filters.defaultMarket,
             selectedTip = activeSelected,
-            aiComboRecords = syncedCombos,
-            todayOdd5Combo = todayOdd5,
-            todayOdd510Combo = todayOdd510,
-            todayOdd10Combo = todayOdd10,
-            odd5Stats = odd5Stats,
-            odd510Stats = odd510Stats,
-            odd10Stats = odd10Stats,
-            aiPerformanceReview = aiState.review,
-            isGeneratingAiCombo = aiState.generating,
-            isReviewingPerformance = aiState.reviewing
+            selectedVipFilter = modalSync.vipFilter,
+            activeVipPackages = activeVipByTier,
+            pendingVipPackage = pendingPackage,
+            settledVipPackages = settledVips
         )
     }.stateIn(
         scope = viewModelScope,
@@ -381,49 +343,38 @@ class SurePickViewModel(
         selectedTipId.value = null
     }
 
-    fun regenerateAiCombo(tier: OddTargetTier) {
-        val candidates = uiState.value.upcomingTips
-        if (candidates.isEmpty() || isGeneratingAiCombo.value) return
-        viewModelScope.launch {
-            isGeneratingAiCombo.value = true
-            try {
-                comboVariationSeed++
-                repository.generateTodayAiCombo(
-                    tier = tier,
-                    candidates = candidates,
-                    variationSeed = comboVariationSeed
-                )
-            } finally {
-                isGeneratingAiCombo.value = false
-            }
-        }
+    fun selectVipFilter(type: VipPackageType?) {
+        selectedVipFilter.value = if (selectedVipFilter.value == type) null else type
     }
 
-    fun generatePerformanceReview() {
-        if (isReviewingPerformance.value) return
+    fun openVipFilter(type: VipPackageType?) {
+        selectedVipFilter.value = type
+    }
+
+    fun regenerateVipPackage(type: VipPackageType) {
+        if (type == VipPackageType.PENDING) {
+            refresh()
+            return
+        }
+        val candidates = uiState.value.upcomingTips
+        if (candidates.isEmpty()) return
         viewModelScope.launch {
-            isReviewingPerformance.value = true
-            try {
-                val snapshot = uiState.value
-                aiPerformanceReview.value = aiComboRepository.reviewPerformance(
-                    odd5Stats = snapshot.odd5Stats,
-                    odd10Stats = snapshot.odd10Stats,
-                    records = snapshot.aiComboRecords
-                )
-            } finally {
-                isReviewingPerformance.value = false
-            }
+            vipVariationSeed++
+            repository.regenerateVipPackage(
+                type = type,
+                candidates = candidates,
+                variationSeed = vipVariationSeed
+            )
         }
     }
 }
 
 class SurePickViewModelFactory(
     private val repository: TipsRepository,
-    private val preferences: UserPreferencesRepository,
-    private val aiComboRepository: AiComboRepository = PlaceholderAiComboRepository()
+    private val preferences: UserPreferencesRepository
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        return SurePickViewModel(repository, preferences, aiComboRepository) as T
+        return SurePickViewModel(repository, preferences) as T
     }
 }

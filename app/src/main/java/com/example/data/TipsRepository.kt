@@ -5,13 +5,12 @@ import com.example.data.local.toDomain
 import com.example.data.local.toEntity
 import com.example.data.remote.EspnApiService
 import com.example.data.remote.TrackedLeagues
-import com.example.domain.AiComboRepository
-import com.example.domain.PlaceholderAiComboRepository
 import com.example.domain.TipEngine
-import com.example.model.AiComboRecord
+import com.example.domain.VipPackageEngine
 import com.example.model.BetTip
 import com.example.model.MatchStatus
-import com.example.model.OddTargetTier
+import com.example.model.VipPackageTicket
+import com.example.model.VipPackageType
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CancellationException
@@ -50,8 +49,7 @@ object NetworkClient {
 
 class TipsRepository(
     private val api: EspnApiService,
-    private val dao: BetTipDao,
-    private val aiComboRepository: AiComboRepository = PlaceholderAiComboRepository()
+    private val dao: BetTipDao
 ) {
     val upcomingAndLiveTips: Flow<List<BetTip>> = dao.observeTipsByStatus(
         listOf(MatchStatus.UPCOMING.name, MatchStatus.LIVE.name)
@@ -60,7 +58,7 @@ class TipsRepository(
     val finishedTips: Flow<List<BetTip>> = dao.observeFinishedTips()
         .map { list -> list.map { it.toDomain() } }
 
-    val aiCombos: Flow<List<AiComboRecord>> = dao.observeAiCombos()
+    val vipPackages: Flow<List<VipPackageTicket>> = dao.observeVipPackages()
         .map { list -> list.map { it.toDomain() } }
 
     suspend fun refreshDailySlate(): Result<Int> {
@@ -112,7 +110,7 @@ class TipsRepository(
             val threeDaysAgo = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
             dao.deleteStaleTips(threeDaysAgo)
 
-            ensureDailyAiCombos(deduplicatedTips)
+            ensureDailyVipPackages(deduplicatedTips)
 
             Result.success(deduplicatedTips.size)
         } catch (e: CancellationException) {
@@ -122,11 +120,18 @@ class TipsRepository(
         }
     }
 
-    private suspend fun ensureDailyAiCombos(allTips: List<BetTip>) {
+    private suspend fun ensureDailyVipPackages(allTips: List<BetTip>) {
         val dateKeys = buildDateKeys()
         val yesterdayKey = dateKeys.getOrNull(0)
         val todayKey = dateKeys.getOrNull(1) ?: return
         val tomorrowKey = dateKeys.getOrNull(2)
+
+        val oddsTiers = listOf(
+            VipPackageType.ODD_2_PLUS,
+            VipPackageType.ODD_4_PLUS,
+            VipPackageType.ODD_10_PLUS,
+            VipPackageType.OMEGA_30_PLUS
+        )
 
         val upcomingPool = allTips.filter {
             (it.status == MatchStatus.UPCOMING || it.status == MatchStatus.LIVE) &&
@@ -137,17 +142,17 @@ class TipsRepository(
 
         if (upcomingPool.isNotEmpty()) {
             val todayLabel = formatDayLabel(0, "Today")
-            for (tier in OddTargetTier.entries) {
+            for (tier in oddsTiers) {
                 val id = "${todayKey}_${tier.name}"
-                if (dao.countAiCombo(id) == 0) {
-                    val combo = aiComboRepository.selectOddCombo(
-                        tier = tier,
+                if (dao.countVipPackage(id) == 0) {
+                    val ticket = VipPackageEngine.buildPackage(
+                        type = tier,
                         candidates = upcomingPool,
                         dateKey = todayKey,
                         dateLabel = todayLabel
                     )
-                    if (combo.legs.isNotEmpty()) {
-                        dao.upsertAiCombo(combo.toEntity())
+                    if (ticket.legs.isNotEmpty()) {
+                        dao.upsertVipPackage(ticket.toEntity())
                     }
                 }
             }
@@ -161,17 +166,17 @@ class TipsRepository(
             }
             if (yesterdayPool.size >= 2) {
                 val yesterdayLabel = formatDayLabel(-1, "Yesterday")
-                for (tier in OddTargetTier.entries) {
+                for (tier in oddsTiers) {
                     val id = "${yesterdayKey}_${tier.name}"
-                    if (dao.countAiCombo(id) == 0) {
-                        val combo = aiComboRepository.selectOddCombo(
-                            tier = tier,
+                    if (dao.countVipPackage(id) == 0) {
+                        val ticket = VipPackageEngine.buildPackage(
+                            type = tier,
                             candidates = yesterdayPool,
                             dateKey = yesterdayKey,
                             dateLabel = "$yesterdayLabel · Settled"
                         )
-                        if (combo.legs.isNotEmpty()) {
-                            dao.upsertAiCombo(combo.toEntity())
+                        if (ticket.legs.isNotEmpty()) {
+                            dao.upsertVipPackage(ticket.toEntity())
                         }
                     }
                 }
@@ -179,27 +184,28 @@ class TipsRepository(
         }
     }
 
-    suspend fun generateTodayAiCombo(
-        tier: OddTargetTier,
+    suspend fun regenerateVipPackage(
+        type: VipPackageType,
         candidates: List<BetTip>,
         variationSeed: Int
-    ): AiComboRecord {
+    ): VipPackageTicket {
         val todayKey = buildDateKeys()[1]
-        val combo = aiComboRepository.selectOddCombo(
-            tier = tier,
+        val ticket = VipPackageEngine.buildPackage(
+            type = type,
             candidates = candidates,
             dateKey = todayKey,
             dateLabel = formatDayLabel(0, "Today"),
             variationSeed = variationSeed
         )
-        if (combo.legs.isNotEmpty()) {
-            dao.upsertAiCombo(combo.toEntity())
+        if (ticket.legs.isNotEmpty()) {
+            dao.upsertVipPackage(ticket.toEntity())
         }
-        return combo
+        return ticket
     }
 
     suspend fun clearCachedTips() {
         dao.clearCachedTips()
+        dao.clearVipPackages()
     }
 
     private fun buildDateKeys(): List<String> {

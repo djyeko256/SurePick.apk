@@ -2,16 +2,16 @@ package com.example.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import com.example.model.AiComboLeg
-import com.example.model.AiComboRecord
 import com.example.model.BetTip
 import com.example.model.ConfidenceTier
 import com.example.model.MarketPick
 import com.example.model.MarketType
 import com.example.model.MatchStatus
-import com.example.model.OddTargetTier
 import com.example.model.SportType
 import com.example.model.TipOutcome
+import com.example.model.VipPackageLeg
+import com.example.model.VipPackageTicket
+import com.example.model.VipPackageType
 
 @Entity(tableName = "bet_tips")
 data class BetTipEntity(
@@ -176,21 +176,20 @@ fun BetTip.toEntity(): BetTipEntity = BetTipEntity(
     updatedAt = System.currentTimeMillis()
 )
 
-@androidx.room.Entity(tableName = "ai_combo_records")
-data class AiComboEntity(
+@Entity(tableName = "vip_packages")
+data class VipPackageEntity(
     @PrimaryKey val id: String,
     val dateKey: String,
     val dateLabel: String,
-    val tier: String,
+    val packageType: String,
     val combinedOdds: Double,
     val avgConfidencePct: Int,
     val legsJson: String,
-    val aiRationale: String,
-    val isPlaceholderAi: Boolean,
+    val analysisSummary: String,
     val createdAt: Long = System.currentTimeMillis()
 )
 
-fun AiComboRecord.toEntity(): AiComboEntity {
+fun VipPackageTicket.toEntity(): VipPackageEntity {
     val array = org.json.JSONArray()
     legs.forEach { leg ->
         val obj = org.json.JSONObject().apply {
@@ -201,6 +200,8 @@ fun AiComboRecord.toEntity(): AiComboEntity {
             put("homeLogo", leg.homeLogo ?: "")
             put("awayTeam", leg.awayTeam)
             put("kickoffDisplay", leg.kickoffDisplay)
+            put("matchStatus", leg.matchStatus.name)
+            put("clockDisplay", leg.clockDisplay ?: "")
             put("marketType", leg.marketType.name)
             put("pickLabel", leg.pickLabel)
             put("pickCode", leg.pickCode)
@@ -210,21 +211,20 @@ fun AiComboRecord.toEntity(): AiComboEntity {
         }
         array.put(obj)
     }
-    return AiComboEntity(
+    return VipPackageEntity(
         id = id,
         dateKey = dateKey,
         dateLabel = dateLabel,
-        tier = tier.name,
+        packageType = packageType.name,
         combinedOdds = combinedOdds,
         avgConfidencePct = avgConfidencePct,
         legsJson = array.toString(),
-        aiRationale = aiRationale,
-        isPlaceholderAi = isPlaceholderAi,
+        analysisSummary = analysisSummary,
         createdAt = createdAt
     )
 }
 
-fun AiComboEntity.toDomain(): com.example.model.AiComboRecord {
+fun VipPackageEntity.toDomain(): VipPackageTicket {
     val array = runCatching { org.json.JSONArray(legsJson) }.getOrNull()
     val parsedLegs = if (array == null) {
         emptyList()
@@ -232,7 +232,8 @@ fun AiComboEntity.toDomain(): com.example.model.AiComboRecord {
         (0 until array.length()).mapNotNull { idx ->
             val obj = array.optJSONObject(idx) ?: return@mapNotNull null
             val logoRaw = obj.optString("homeLogo", "")
-            com.example.model.AiComboLeg(
+            val clockRaw = obj.optString("clockDisplay", "")
+            VipPackageLeg(
                 tipId = obj.optString("tipId"),
                 leagueName = obj.optString("leagueName"),
                 homeTeam = obj.optString("homeTeam"),
@@ -240,12 +241,16 @@ fun AiComboEntity.toDomain(): com.example.model.AiComboRecord {
                 homeLogo = logoRaw.takeIf { it.isNotBlank() },
                 awayTeam = obj.optString("awayTeam"),
                 kickoffDisplay = obj.optString("kickoffDisplay"),
+                matchStatus = MatchStatus.entries.firstOrNull {
+                    it.name == obj.optString("matchStatus")
+                } ?: MatchStatus.UPCOMING,
+                clockDisplay = clockRaw.takeIf { it.isNotBlank() },
                 marketType = MarketType.entries.firstOrNull {
                     it.name == obj.optString("marketType")
                 } ?: MarketType.ONE_X_TWO,
                 pickLabel = obj.optString("pickLabel"),
                 pickCode = obj.optString("pickCode"),
-                confidencePct = obj.optInt("confidencePct", 70),
+                confidencePct = obj.optInt("confidencePct", 75),
                 decimalOdds = obj.optDouble("decimalOdds", 1.5),
                 outcome = TipOutcome.entries.firstOrNull {
                     it.name == obj.optString("outcome")
@@ -253,18 +258,16 @@ fun AiComboEntity.toDomain(): com.example.model.AiComboRecord {
             )
         }
     }
-    return com.example.model.AiComboRecord(
+    return VipPackageTicket(
         id = id,
         dateKey = dateKey,
         dateLabel = dateLabel,
-        tier = com.example.model.OddTargetTier.entries.firstOrNull { it.name == tier }
-            ?: com.example.model.OddTargetTier.ODD_5,
+        packageType = VipPackageType.entries.firstOrNull { it.name == packageType }
+            ?: VipPackageType.ODD_2_PLUS,
         combinedOdds = combinedOdds,
         avgConfidencePct = avgConfidencePct,
         legs = parsedLegs,
-        aiRationale = aiRationale,
-        isPlaceholderAi = isPlaceholderAi,
+        analysisSummary = analysisSummary,
         createdAt = createdAt
     )
 }
-
