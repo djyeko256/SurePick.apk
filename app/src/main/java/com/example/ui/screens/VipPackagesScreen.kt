@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,7 +33,10 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
@@ -37,12 +46,19 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +72,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.VipPackageEngine
 import com.example.model.MatchStatus
 import com.example.model.OddsFormat
 import com.example.model.TipOutcome
@@ -64,6 +81,7 @@ import com.example.model.VipPackageStatus
 import com.example.model.VipPackageTicket
 import com.example.model.VipPackageType
 import com.example.model.formatOdds
+import com.example.notifications.VipNotificationHelper
 import com.example.ui.SurePickUiState
 import com.example.ui.components.TeamCrest
 import com.example.ui.components.openCustomerCareWhatsApp
@@ -80,6 +98,18 @@ import com.example.ui.theme.TurfCardElevated
 import com.example.ui.theme.TurfMidnight
 import com.example.ui.theme.TurfOutline
 
+private fun shareTextToMembers(context: Context, subject: String, body: String) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, body)
+    }
+    val chooser = Intent.createChooser(sendIntent, subject).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(chooser) }
+}
+
 @Composable
 fun VipPackagesScreen(
     state: SurePickUiState,
@@ -88,9 +118,34 @@ fun VipPackagesScreen(
     onLegClick: (String) -> Unit,
     onRefreshSlate: () -> Unit,
     onOpenCustomerCare: () -> Unit,
+    onToggleVipAlerts: (Boolean) -> Unit,
+    onSendVipAlertNow: () -> Boolean,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var alertFeedback by remember { mutableStateOf<String?>(null) }
+    var hasPermission by remember { mutableStateOf(VipNotificationHelper.hasNotificationPermission(context)) }
+    var pendingAlertAction by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasPermission = granted || VipNotificationHelper.hasNotificationPermission(context)
+        if (granted) {
+            onToggleVipAlerts(true)
+            if (pendingAlertAction) {
+                pendingAlertAction = false
+                val sent = onSendVipAlertNow()
+                alertFeedback = if (sent) "8:30 AM VIP notification sent" else "Unable to post notification"
+            } else {
+                alertFeedback = "8:30 AM daily & finishing alerts enabled"
+            }
+        } else {
+            pendingAlertAction = false
+            onToggleVipAlerts(false)
+            alertFeedback = context.getString(R.string.vip_permission_needed)
+        }
+    }
 
     val allActiveCards = buildList {
         addAll(state.activeVipPackages)
@@ -158,6 +213,55 @@ fun VipPackagesScreen(
                     )
                 }
 
+                item(key = "vip_daily_alerts_card") {
+                    VipDailyAlertsCard(
+                        alertsEnabled = state.vipNotificationsEnabled && hasPermission,
+                        feedback = alertFeedback,
+                        onToggleAlerts = { enabled ->
+                            if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !VipNotificationHelper.hasNotificationPermission(context)
+                            ) {
+                                pendingAlertAction = false
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                onToggleVipAlerts(enabled)
+                                alertFeedback = if (enabled) {
+                                    "8:30 AM daily & finishing alerts active"
+                                } else {
+                                    "Daily VIP alerts paused"
+                                }
+                            }
+                        },
+                        onAlertNow = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !VipNotificationHelper.hasNotificationPermission(context)
+                            ) {
+                                pendingAlertAction = true
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                val sent = onSendVipAlertNow()
+                                alertFeedback = if (sent) {
+                                    "8:30 AM VIP notification sent"
+                                } else {
+                                    "Notification permission required"
+                                }
+                            }
+                        },
+                        onSendAllVip = {
+                            val message = VipPackageEngine.formatDailyReleaseDigestMessage(
+                                tickets = state.activeVipPackages,
+                                pendingTicket = state.pendingVipPackage,
+                                oddsFormat = state.oddsFormat
+                            )
+                            shareTextToMembers(
+                                context = context,
+                                subject = "SurePick VIP 8:30 AM Daily Tickets",
+                                body = message
+                            )
+                        }
+                    )
+                }
+
                 item(key = "vip_filter_chips") {
                     VipFilterChipRow(
                         selected = state.selectedVipFilter,
@@ -183,6 +287,17 @@ fun VipPackagesScreen(
                             oddsFormat = state.oddsFormat,
                             onRegenerate = { onRegeneratePackage(ticket.packageType) },
                             onLegClick = onLegClick,
+                            onSendTicket = {
+                                val body = VipPackageEngine.formatSingleTicketMessage(
+                                    ticket = ticket,
+                                    oddsFormat = state.oddsFormat
+                                )
+                                shareTextToMembers(
+                                    context = context,
+                                    subject = "SurePick ${ticket.packageType.displayTitle}",
+                                    body = body
+                                )
+                            },
                             onJoinVip = {
                                 val opened = openCustomerCareWhatsApp(context, ticket.packageType.displayTitle)
                                 if (!opened) onOpenCustomerCare()
@@ -212,6 +327,17 @@ fun VipPackagesScreen(
                             oddsFormat = state.oddsFormat,
                             onRegenerate = { onRegeneratePackage(ticket.packageType) },
                             onLegClick = onLegClick,
+                            onSendTicket = {
+                                val body = VipPackageEngine.formatSingleTicketMessage(
+                                    ticket = ticket,
+                                    oddsFormat = state.oddsFormat
+                                )
+                                shareTextToMembers(
+                                    context = context,
+                                    subject = "SurePick ${ticket.packageType.displayTitle}",
+                                    body = body
+                                )
+                            },
                             onJoinVip = {
                                 val opened = openCustomerCareWhatsApp(context, ticket.packageType.displayTitle)
                                 if (!opened) onOpenCustomerCare()
@@ -385,11 +511,149 @@ private fun VipFilterChipRow(
 }
 
 @Composable
+private fun VipDailyAlertsCard(
+    alertsEnabled: Boolean,
+    feedback: String?,
+    onToggleAlerts: (Boolean) -> Unit,
+    onAlertNow: () -> Unit,
+    onSendAllVip: () -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = TurfCard,
+        border = BorderStroke(1.dp, EmeraldBright.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = EmeraldContainer,
+                    border = BorderStroke(1.dp, EmeraldBright.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = stringResource(R.string.vip_daily_schedule_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = EmeraldBright,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+
+                Switch(
+                    checked = alertsEnabled,
+                    onCheckedChange = onToggleAlerts,
+                    modifier = Modifier.testTag("vip_alerts_switch"),
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = TurfMidnight,
+                        checkedTrackColor = EmeraldBright,
+                        uncheckedThumbColor = MutedSlate,
+                        uncheckedTrackColor = TurfCardElevated
+                    )
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (alertsEnabled) {
+                        Icons.Filled.NotificationsActive
+                    } else {
+                        Icons.Filled.NotificationsOff
+                    },
+                    contentDescription = null,
+                    tint = if (alertsEnabled) EmeraldBright else MutedSlate,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column {
+                    Text(
+                        text = stringResource(R.string.vip_alerts_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = IceText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(R.string.vip_alerts_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedSlate
+                    )
+                }
+            }
+
+            feedback?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EmeraldBright,
+                    modifier = Modifier.testTag("vip_alert_feedback_text")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onAlertNow,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("vip_alert_now_button"),
+                    border = BorderStroke(1.dp, TurfOutline)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.NotificationsActive,
+                        contentDescription = null,
+                        tint = EmeraldBright,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.vip_notify_now), color = IceText)
+                }
+
+                Button(
+                    onClick = onSendAllVip,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("vip_send_all_button"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldBright,
+                        contentColor = TurfMidnight
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.vip_send_all_members),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun VipPackageCard(
     ticket: VipPackageTicket,
     oddsFormat: OddsFormat,
     onRegenerate: () -> Unit,
     onLegClick: (String) -> Unit,
+    onSendTicket: () -> Unit,
     onJoinVip: () -> Unit,
     isArchive: Boolean = false
 ) {
@@ -462,18 +726,34 @@ private fun VipPackageCard(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(99.dp),
-                    color = statusBg,
-                    border = BorderStroke(1.dp, statusFg.copy(alpha = 0.55f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = statusFg,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = statusBg,
+                        border = BorderStroke(1.dp, statusFg.copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusFg,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onSendTicket,
+                        modifier = Modifier.testTag("vip_share_${ticket.packageType.name.lowercase()}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = stringResource(R.string.vip_send_ticket),
+                            tint = EmeraldBright,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 

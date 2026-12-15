@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,12 +43,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.example.notifications.VipNotificationHelper
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -76,12 +83,22 @@ fun SettingsScreen(
     state: SurePickUiState,
     onOddsFormatSelected: (OddsFormat) -> Unit,
     onDefaultMarketSelected: (MarketFilter) -> Unit,
+    onToggleVipAlerts: (Boolean) -> Unit,
     onRefreshSlate: () -> Unit,
     onClearCacheAndResync: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var supportFeedback by remember { mutableStateOf<String?>(null) }
+    var hasNotificationPermission by remember {
+        mutableStateOf(VipNotificationHelper.hasNotificationPermission(context))
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasNotificationPermission = granted || VipNotificationHelper.hasNotificationPermission(context)
+        onToggleVipAlerts(granted)
+    }
     val copiedText = stringResource(R.string.customer_care_copied)
     val noWhatsAppText = stringResource(R.string.customer_care_no_whatsapp)
     val noDialerText = stringResource(R.string.customer_care_no_dialer)
@@ -227,6 +244,47 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                        }
+
+                        HorizontalDivider(color = TurfOutline)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.vip_alerts_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = IceText
+                                )
+                                Text(
+                                    text = stringResource(R.string.vip_alerts_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MutedSlate
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Switch(
+                                checked = state.vipNotificationsEnabled && hasNotificationPermission,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !VipNotificationHelper.hasNotificationPermission(context)
+                                    ) {
+                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        onToggleVipAlerts(enabled)
+                                    }
+                                },
+                                modifier = Modifier.testTag("settings_vip_alerts_switch"),
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = TurfMidnight,
+                                    checkedTrackColor = EmeraldBright,
+                                    uncheckedThumbColor = MutedSlate,
+                                    uncheckedTrackColor = TurfCardElevated
+                                )
+                            )
                         }
                     }
                 }

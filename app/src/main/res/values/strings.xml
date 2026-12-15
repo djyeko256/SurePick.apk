@@ -33,4 +33,11 @@
     <string name="vip_title">VIP Packages</string>
     <string name="vip_subtitle">Structured ODD2+, ODD4+, ODD10+, OMEGA30+, and Pending match packages curated from live football probabilities.</string>
     <string name="vip_whatsapp_cta">Join VIP</string>
+    <string name="vip_daily_schedule_badge">8:30 AM DAILY · 1 TICKET / PACKAGE</string>
+    <string name="vip_alerts_title">8:30 AM Daily &amp; Finishing Alerts</string>
+    <string name="vip_alerts_subtitle">Notify on-device every day at 8:30 AM when new VIP tickets drop and when finishing matches settle.</string>
+    <string name="vip_notify_now">Alert Now</string>
+    <string name="vip_send_all_members">Send All VIP</string>
+    <string name="vip_send_ticket">Send Ticket</string>
+    <string name="vip_permission_needed">Allow notifications so 8:30 AM VIP tips and finishing match updates can alert you.</string>
 </resources>

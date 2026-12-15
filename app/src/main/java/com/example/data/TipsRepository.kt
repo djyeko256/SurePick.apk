@@ -141,7 +141,7 @@ class TipsRepository(
         }
 
         if (upcomingPool.isNotEmpty()) {
-            val todayLabel = formatDayLabel(0, "Today")
+            val todayLabel = "${formatDayLabel(0, "Today")} · 8:30 AM"
             for (tier in oddsTiers) {
                 val id = "${todayKey}_${tier.name}"
                 if (dao.countVipPackage(id) == 0) {
@@ -194,7 +194,7 @@ class TipsRepository(
             type = type,
             candidates = candidates,
             dateKey = todayKey,
-            dateLabel = formatDayLabel(0, "Today"),
+            dateLabel = "${formatDayLabel(0, "Today")} · 8:30 AM",
             variationSeed = variationSeed
         )
         if (ticket.legs.isNotEmpty()) {

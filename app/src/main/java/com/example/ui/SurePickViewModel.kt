@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -13,6 +14,7 @@ import com.example.model.OddsFormat
 import com.example.model.TipOutcome
 import com.example.model.VipPackageTicket
 import com.example.model.VipPackageType
+import com.example.notifications.VipNotificationHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -55,7 +57,8 @@ data class SurePickUiState(
     val selectedVipFilter: VipPackageType? = null,
     val activeVipPackages: List<VipPackageTicket> = emptyList(),
     val pendingVipPackage: VipPackageTicket? = null,
-    val settledVipPackages: List<VipPackageTicket> = emptyList()
+    val settledVipPackages: List<VipPackageTicket> = emptyList(),
+    val vipNotificationsEnabled: Boolean = true
 ) {
     fun activeMarketFor(tip: BetTip): MarketType {
         return selectedCardMarkets[tip.id]
@@ -66,7 +69,8 @@ data class SurePickUiState(
 
 class SurePickViewModel(
     private val repository: TipsRepository,
-    private val preferences: UserPreferencesRepository
+    private val preferences: UserPreferencesRepository,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     private val isInitialLoading = MutableStateFlow(true)
@@ -84,14 +88,16 @@ class SurePickViewModel(
         val market: MarketFilter,
         val cardMarkets: Map<String, MarketType>,
         val oddsFormat: OddsFormat,
-        val defaultMarket: MarketFilter
+        val defaultMarket: MarketFilter,
+        val vipNotificationsEnabled: Boolean
     )
 
     private val savedPrefsFlow = combine(
         preferences.oddsFormat,
-        preferences.defaultMarket
-    ) { odds, defMarket ->
-        odds to defMarket
+        preferences.defaultMarket,
+        preferences.vipNotificationsEnabled
+    ) { odds, defMarket, vipAlerts ->
+        Triple(odds, defMarket, vipAlerts)
     }
 
     private val filterFlow = combine(
@@ -100,13 +106,14 @@ class SurePickViewModel(
         },
         selectedCardMarkets,
         savedPrefsFlow
-    ) { (tier, market), cards, (odds, defMarket) ->
+    ) { (tier, market), cards, (odds, defMarket, vipAlerts) ->
         FilterState(
             tier = tier,
             market = market,
             cardMarkets = cards,
             oddsFormat = odds,
-            defaultMarket = defMarket
+            defaultMarket = defMarket,
+            vipNotificationsEnabled = vipAlerts
         )
     }
 
@@ -246,7 +253,8 @@ class SurePickViewModel(
             selectedVipFilter = modalSync.vipFilter,
             activeVipPackages = activeVipByTier,
             pendingVipPackage = pendingPackage,
-            settledVipPackages = settledVips
+            settledVipPackages = settledVips,
+            vipNotificationsEnabled = filters.vipNotificationsEnabled
         )
     }.stateIn(
         scope = viewModelScope,
@@ -257,6 +265,12 @@ class SurePickViewModel(
     init {
         viewModelScope.launch {
             marketFilter.value = preferences.defaultMarket.first()
+            val ctx = appContext
+            if (ctx != null && preferences.vipNotificationsEnabled.first() &&
+                VipNotificationHelper.hasNotificationPermission(ctx)
+            ) {
+                VipNotificationHelper.scheduleDaily830Am(ctx)
+            }
         }
         refresh()
     }
@@ -267,11 +281,62 @@ class SurePickViewModel(
             isRefreshing.value = true
             errorMessage.value = null
             val result = repository.refreshDailySlate()
-            result.onFailure { throwable ->
+            result.onSuccess {
+                checkAndNotifyFinishingVipMatches()
+            }.onFailure { throwable ->
                 errorMessage.value = throwable.message ?: "Unable to fetch daily fixtures."
             }
             isRefreshing.value = false
             isInitialLoading.value = false
+        }
+    }
+
+    private suspend fun checkAndNotifyFinishingVipMatches() {
+        val ctx = appContext ?: return
+        if (!preferences.vipNotificationsEnabled.first()) return
+        if (!VipNotificationHelper.hasNotificationPermission(ctx)) return
+
+        val todayKey = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+            .format(java.util.Date())
+        val alreadyNotified = preferences.notifiedSettledKeys.first()
+        val allTipsById = (repository.upcomingAndLiveTips.first() + repository.finishedTips.first())
+            .associateBy { it.id }
+
+        val todayPackages = repository.vipPackages.first()
+            .filter { it.dateKey == todayKey }
+            .map { ticket ->
+                val updatedLegs = ticket.legs.map { leg ->
+                    val latestPick = allTipsById[leg.tipId]?.pickFor(leg.marketType)
+                    if (latestPick != null) leg.copy(outcome = latestPick.outcome) else leg
+                }
+                ticket.copy(legs = updatedLegs)
+            }
+
+        val newlySettledKeys = mutableSetOf<String>()
+        val affectedPackages = mutableListOf<VipPackageTicket>()
+        for (ticket in todayPackages) {
+            var ticketChanged = false
+            for (leg in ticket.legs) {
+                val key = "${ticket.id}_${leg.tipId}"
+                if (leg.outcome != TipOutcome.PENDING && key !in alreadyNotified) {
+                    newlySettledKeys.add(key)
+                    ticketChanged = true
+                }
+            }
+            if (ticketChanged) {
+                affectedPackages.add(ticket)
+            }
+        }
+
+        if (newlySettledKeys.isNotEmpty()) {
+            val sent = VipNotificationHelper.notifyFinishingUpdate(
+                context = ctx,
+                settledTickets = affectedPackages,
+                newlySettledMatchCount = newlySettledKeys.size
+            )
+            if (sent) {
+                preferences.markSettledNotified(newlySettledKeys)
+            }
         }
     }
 
@@ -367,14 +432,38 @@ class SurePickViewModel(
             )
         }
     }
+
+    fun setVipNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setVipNotificationsEnabled(enabled)
+            val ctx = appContext ?: return@launch
+            if (enabled) {
+                VipNotificationHelper.ensureChannels(ctx)
+                VipNotificationHelper.scheduleDaily830Am(ctx)
+            } else {
+                VipNotificationHelper.cancelDaily830Am(ctx)
+            }
+        }
+    }
+
+    fun sendDailyVipAlertNow(context: Context): Boolean {
+        val snapshot = uiState.value
+        return VipNotificationHelper.notifyDailyRelease(
+            context = context,
+            tickets = snapshot.activeVipPackages,
+            pendingTicket = snapshot.pendingVipPackage,
+            oddsFormat = snapshot.oddsFormat
+        )
+    }
 }
 
 class SurePickViewModelFactory(
     private val repository: TipsRepository,
-    private val preferences: UserPreferencesRepository
+    private val preferences: UserPreferencesRepository,
+    private val appContext: Context? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        return SurePickViewModel(repository, preferences) as T
+        return SurePickViewModel(repository, preferences, appContext) as T
     }
 }

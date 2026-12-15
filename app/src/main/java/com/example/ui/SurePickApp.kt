@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -95,7 +97,12 @@ private val navTabs = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SurePickApp(viewModel: SurePickViewModel) {
+fun SurePickApp(
+    viewModel: SurePickViewModel,
+    requestedRoute: String? = null,
+    onConsumeRequestedRoute: () -> Unit = {}
+) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -115,6 +122,14 @@ fun SurePickApp(viewModel: SurePickViewModel) {
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    LaunchedEffect(requestedRoute) {
+        if (requestedRoute == ROUTE_VIP) {
+            viewModel.openVipFilter(null)
+            navigateToTab(ROUTE_VIP)
+            onConsumeRequestedRoute()
         }
     }
 
@@ -290,7 +305,9 @@ fun SurePickApp(viewModel: SurePickViewModel) {
                             onRegeneratePackage = viewModel::regenerateVipPackage,
                             onLegClick = viewModel::openTipDetailById,
                             onRefreshSlate = viewModel::refresh,
-                            onOpenCustomerCare = { isCustomerCareOpen = true }
+                            onOpenCustomerCare = { isCustomerCareOpen = true },
+                            onToggleVipAlerts = viewModel::setVipNotificationsEnabled,
+                            onSendVipAlertNow = { viewModel.sendDailyVipAlertNow(context) }
                         )
                     }
                     composable(ROUTE_RESULTS) {
@@ -304,6 +321,7 @@ fun SurePickApp(viewModel: SurePickViewModel) {
                             state = uiState,
                             onOddsFormatSelected = viewModel::setOddsFormat,
                             onDefaultMarketSelected = viewModel::setDefaultMarket,
+                            onToggleVipAlerts = viewModel::setVipNotificationsEnabled,
                             onRefreshSlate = viewModel::refresh,
                             onClearCacheAndResync = viewModel::clearCacheAndResync
                         )

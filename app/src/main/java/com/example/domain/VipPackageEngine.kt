@@ -4,10 +4,12 @@ import com.example.model.BetTip
 import com.example.model.MarketPick
 import com.example.model.MarketType
 import com.example.model.MatchStatus
+import com.example.model.OddsFormat
 import com.example.model.TipOutcome
 import com.example.model.VipPackageLeg
 import com.example.model.VipPackageTicket
 import com.example.model.VipPackageType
+import com.example.model.formatOdds
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -270,6 +272,66 @@ object VipPackageEngine {
         if (legs.isEmpty()) return 0.0
         val raw = legs.fold(1.0) { acc, leg -> acc * leg.decimalOdds }
         return (raw * 100.0).roundToInt() / 100.0
+    }
+
+    fun formatSingleTicketMessage(
+        ticket: VipPackageTicket,
+        oddsFormat: OddsFormat = OddsFormat.DECIMAL
+    ): String {
+        val sb = StringBuilder()
+        sb.appendLine("SUREPICK VIP · ${ticket.packageType.displayTitle}")
+        sb.appendLine("Release: ${ticket.dateLabel} (8:30 AM Daily)")
+        val totalOddsText = if (ticket.combinedOdds > 0.0) ticket.combinedOdds.formatOdds(oddsFormat) else "--"
+        sb.appendLine("Status: ${ticket.status.label} | Total Odds: $totalOddsText")
+        sb.appendLine()
+        if (ticket.legs.isEmpty()) {
+            sb.appendLine(ticket.analysisSummary)
+        } else {
+            ticket.legs.forEachIndexed { index, leg ->
+                sb.appendLine(
+                    "${index + 1}. ${leg.homeTeam} vs ${leg.awayTeam} (${leg.leagueName} · ${leg.kickoffDisplay})"
+                )
+                sb.appendLine(
+                    "   Pick: ${leg.marketType.shortLabel} - ${leg.pickLabel} @ ${leg.decimalOdds.formatOdds(oddsFormat)} [${leg.outcome.name}]"
+                )
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    fun formatDailyReleaseDigestMessage(
+        tickets: List<VipPackageTicket>,
+        pendingTicket: VipPackageTicket?,
+        oddsFormat: OddsFormat = OddsFormat.DECIMAL
+    ): String {
+        val allPackages = buildList {
+            addAll(tickets)
+            if (pendingTicket != null && pendingTicket.legs.isNotEmpty()) {
+                add(pendingTicket)
+            }
+        }
+        if (allPackages.isEmpty()) {
+            return "SurePick VIP 8:30 AM Daily Tickets are updating. Open SurePick to sync today's slate."
+        }
+        val sb = StringBuilder()
+        sb.appendLine("SUREPICK VIP DAILY TICKETS · 8:30 AM RELEASE")
+        sb.appendLine("1 Daily Ticket Per Package")
+        sb.appendLine()
+        allPackages.forEach { ticket ->
+            val oddsStr = if (ticket.combinedOdds > 0.0) {
+                ticket.combinedOdds.formatOdds(oddsFormat)
+            } else {
+                "--"
+            }
+            sb.appendLine("== ${ticket.packageType.displayTitle} | Odds: $oddsStr | ${ticket.status.label} ==")
+            ticket.legs.forEachIndexed { idx, leg ->
+                sb.appendLine(
+                    "  ${idx + 1}) ${leg.homeTeam} vs ${leg.awayTeam}: ${leg.pickLabel} (${leg.decimalOdds.formatOdds(oddsFormat)}) [${leg.outcome.name}]"
+                )
+            }
+            sb.appendLine()
+        }
+        return sb.toString().trim()
     }
 
     private fun toLeg(tip: BetTip, pick: MarketPick): VipPackageLeg {

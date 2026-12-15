@@ -19,6 +19,7 @@ import com.example.model.VipPackageStatus
 import com.example.model.VipPackageTicket
 import com.example.model.VipPackageType
 import com.example.model.formatOdds
+import com.example.notifications.VipNotificationHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -182,5 +183,69 @@ class TipEngineTest {
         assertEquals(VipPackageStatus.WON, wonTicket.status)
         assertEquals(VipPackageStatus.PENDING, pendingTicket.status)
         assertEquals(VipPackageStatus.LOST, lostTicket.status)
+    }
+
+    @Test
+    fun vipNotificationHelper_schedulesNext830AmCorrectly() {
+        val calBefore = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 14, 7, 15, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val nextFromMorning = VipNotificationHelper.computeNext830AmMillis(calBefore.timeInMillis)
+        val resultMorning = java.util.Calendar.getInstance().apply { timeInMillis = nextFromMorning }
+        assertEquals(14, resultMorning.get(java.util.Calendar.DAY_OF_MONTH))
+        assertEquals(8, resultMorning.get(java.util.Calendar.HOUR_OF_DAY))
+        assertEquals(30, resultMorning.get(java.util.Calendar.MINUTE))
+
+        val calAfter = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 14, 9, 5, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val nextFromAfternoon = VipNotificationHelper.computeNext830AmMillis(calAfter.timeInMillis)
+        val resultNextDay = java.util.Calendar.getInstance().apply { timeInMillis = nextFromAfternoon }
+        assertEquals(15, resultNextDay.get(java.util.Calendar.DAY_OF_MONTH))
+        assertEquals(8, resultNextDay.get(java.util.Calendar.HOUR_OF_DAY))
+        assertEquals(30, resultNextDay.get(java.util.Calendar.MINUTE))
+    }
+
+    @Test
+    fun vipPackageEngine_formatsDailyDigestAcrossAllPackages() {
+        val leg = VipPackageLeg(
+            tipId = "1",
+            leagueName = "Premier League",
+            homeTeam = "Arsenal",
+            homeAbbr = "ARS",
+            homeLogo = null,
+            awayTeam = "Chelsea",
+            kickoffDisplay = "15:00",
+            matchStatus = MatchStatus.UPCOMING,
+            clockDisplay = null,
+            marketType = MarketType.ONE_X_TWO,
+            pickLabel = "Arsenal Win (1)",
+            pickCode = "1",
+            confidencePct = 82,
+            decimalOdds = 2.15,
+            outcome = TipOutcome.PENDING
+        )
+        val odd2 = VipPackageTicket(
+            id = "d_odd2",
+            dateKey = "20261214",
+            dateLabel = "Today · 8:30 AM",
+            packageType = VipPackageType.ODD_2_PLUS,
+            combinedOdds = 2.15,
+            avgConfidencePct = 82,
+            legs = listOf(leg),
+            analysisSummary = "Summary"
+        )
+        val pending = odd2.copy(
+            id = "d_pending",
+            packageType = VipPackageType.PENDING
+        )
+
+        val digest = VipPackageEngine.formatDailyReleaseDigestMessage(listOf(odd2), pending)
+        assertTrue(digest.contains("8:30 AM RELEASE"))
+        assertTrue(digest.contains("Package (ODD2+)"))
+        assertTrue(digest.contains("Package (PENDING)"))
+        assertTrue(digest.contains("Arsenal vs Chelsea"))
     }
 }
