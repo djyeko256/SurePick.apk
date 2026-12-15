@@ -27,6 +27,11 @@ object TrackedLeagues {
         TrackedLeague("soccer", "ger.1", "Bundesliga"),
         TrackedLeague("soccer", "fra.1", "Ligue 1"),
         TrackedLeague("soccer", "uefa.champions", "Champions League"),
+        TrackedLeague("soccer", "uefa.europa", "Europa League"),
+        TrackedLeague("soccer", "uefa.europa.conf", "Conference League"),
+        TrackedLeague("soccer", "ned.1", "Eredivisie"),
+        TrackedLeague("soccer", "por.1", "Liga Portugal"),
+        TrackedLeague("soccer", "eng.2", "Championship"),
         TrackedLeague("soccer", "usa.1", "MLS")
     )
 }

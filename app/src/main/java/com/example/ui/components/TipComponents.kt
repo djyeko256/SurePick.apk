@@ -44,6 +44,7 @@ import com.example.model.MarketPick
 import com.example.model.MarketType
 import com.example.model.MatchStatus
 import com.example.model.OddsFormat
+import com.example.model.TipOutcome
 import com.example.model.formatOdds
 import com.example.ui.theme.BankerGold
 import com.example.ui.theme.CoralLoss
@@ -439,11 +440,13 @@ fun BetTipCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(horizontal = 8.dp)
                 ) {
-                    if (tip.status == MatchStatus.LIVE && tip.homeScore != null && tip.awayScore != null) {
+                    if ((tip.status == MatchStatus.LIVE || tip.status == MatchStatus.FINISHED) &&
+                        tip.homeScore != null && tip.awayScore != null
+                    ) {
                         Text(
                             text = "${tip.homeScore} : ${tip.awayScore}",
                             style = MaterialTheme.typography.titleLarge,
-                            color = CoralLoss,
+                            color = if (tip.status == MatchStatus.LIVE) CoralLoss else IceText,
                             fontWeight = FontWeight.Bold
                         )
                     } else {
@@ -481,6 +484,12 @@ fun BetTipCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                val pickColor = when (activePick.outcome) {
+                    TipOutcome.WON -> EmeraldBright
+                    TipOutcome.LOST -> CoralLoss
+                    TipOutcome.PENDING -> EmeraldBright
+                }
+                val suffix = if (tip.status == MatchStatus.FINISHED) " · ${activePick.outcome.name}" else ""
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "${selectedMarket.shortLabel} SELECTED",
@@ -488,9 +497,9 @@ fun BetTipCard(
                         color = MutedSlate
                     )
                     Text(
-                        text = "${activePick.label} · ${activePick.decimalOdds.formatOdds(oddsFormat)}",
+                        text = "${activePick.label} · ${activePick.decimalOdds.formatOdds(oddsFormat)}$suffix",
                         style = MaterialTheme.typography.titleSmall,
-                        color = EmeraldBright,
+                        color = pickColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

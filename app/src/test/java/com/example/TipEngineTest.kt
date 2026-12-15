@@ -10,6 +10,8 @@ import com.example.data.remote.EspnTeam
 import com.example.data.remote.TrackedLeague
 import com.example.domain.TipEngine
 import com.example.domain.VipPackageEngine
+import com.example.domain.WeekDayFilter
+import com.example.domain.WeekSchedule
 import com.example.model.MarketType
 import com.example.model.MatchStatus
 import com.example.model.OddsFormat
@@ -247,5 +249,85 @@ class TipEngineTest {
         assertTrue(digest.contains("Package (ODD2+)"))
         assertTrue(digest.contains("Package (PENDING)"))
         assertTrue(digest.contains("Arsenal vs Chelsea"))
+    }
+
+    @Test
+    fun vipPackageEngine_populatesAllPackagesEvenOnSparseFixturePool() {
+        val sparseCandidates = (1..2).mapNotNull { idx ->
+            val event = EspnEvent(
+                id = "sparse_match_$idx",
+                date = "2026-12-15T19:00Z",
+                competitions = listOf(
+                    EspnCompetition(
+                        competitors = listOf(
+                            EspnCompetitor(
+                                homeAway = "home",
+                                team = EspnTeam(displayName = "SparseHome$idx", abbreviation = "SH$idx"),
+                                records = listOf(EspnRecord(type = "total", summary = "7-4-4")),
+                                form = "WLDWW"
+                            ),
+                            EspnCompetitor(
+                                homeAway = "away",
+                                team = EspnTeam(displayName = "SparseAway$idx", abbreviation = "SA$idx"),
+                                records = listOf(EspnRecord(type = "total", summary = "5-6-4")),
+                                form = "LDWLD"
+                            )
+                        )
+                    )
+                ),
+                status = EspnStatus(
+                    type = EspnStatusType(state = "pre", completed = false, shortDetail = "19:00")
+                )
+            )
+            TipEngine.analyzeEvent(event, premierLeague, "20261215")
+        }
+
+        val odd2 = VipPackageEngine.buildPackage(VipPackageType.ODD_2_PLUS, sparseCandidates, "20261215", "Today · 8:30 AM")
+        val odd4 = VipPackageEngine.buildPackage(VipPackageType.ODD_4_PLUS, sparseCandidates, "20261215", "Today · 8:30 AM")
+        val odd10 = VipPackageEngine.buildPackage(VipPackageType.ODD_10_PLUS, sparseCandidates, "20261215", "Today · 8:30 AM")
+        val omega30 = VipPackageEngine.buildPackage(VipPackageType.OMEGA_30_PLUS, sparseCandidates, "20261215", "Today · 8:30 AM")
+        val pending = VipPackageEngine.buildPendingPackage(
+            activeTickets = listOf(odd2, odd4, odd10, omega30),
+            upcomingTips = sparseCandidates,
+            dateKey = "20261215",
+            dateLabel = "Active Queue"
+        )
+
+        assertTrue(odd2.legs.isNotEmpty())
+        assertTrue(odd4.legs.isNotEmpty())
+        assertTrue(odd10.legs.size >= 2)
+        assertTrue(omega30.legs.size >= 3)
+        assertTrue(omega30.combinedOdds >= 15.0)
+        assertTrue(pending.legs.isNotEmpty())
+    }
+
+    @Test
+    fun weekSchedule_buildsMondayThroughSundayWindow() {
+        // Tuesday, Dec 15, 2026
+        val tuesdayCal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 15, 10, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val week = WeekSchedule.buildMondayToSundayWeek(tuesdayCal.timeInMillis)
+        assertEquals(7, week.size)
+        assertEquals(WeekDayFilter.MONDAY, week.first().day)
+        assertEquals(WeekDayFilter.SUNDAY, week.last().day)
+        assertEquals("20261214", week[0].dateKey)
+        assertEquals("20261215", week[1].dateKey)
+        assertTrue(week[1].isToday)
+        assertEquals("20261220", week[6].dateKey)
+
+        // Sunday, Dec 20, 2026 should map to the exact same Mon-Sun week
+        val sundayCal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 20, 14, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val sundayWeek = WeekSchedule.buildMondayToSundayWeek(sundayCal.timeInMillis)
+        assertEquals("20261214", sundayWeek[0].dateKey)
+        assertEquals("20261220", sundayWeek[6].dateKey)
+        assertTrue(sundayWeek[6].isToday)
+
+        val fetchKeys = WeekSchedule.buildFetchDateKeys(tuesdayCal.timeInMillis)
+        assertTrue(fetchKeys.containsAll((20261214..20261220).map { it.toString() }))
     }
 }

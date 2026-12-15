@@ -54,6 +54,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.remote.TrackedLeagues
+import com.example.domain.WeekDayEntry
+import com.example.domain.WeekDayFilter
 import com.example.model.BetTip
 import com.example.model.MarketType
 import com.example.model.OddsFormat
@@ -81,6 +84,8 @@ fun TodayTipsScreen(
     state: SurePickUiState,
     onMarketFilterSelected: (MarketFilter) -> Unit,
     onTierFilterSelected: (TierFilter) -> Unit,
+    onWeekDaySelected: (WeekDayFilter?) -> Unit,
+    onLeagueSelected: (String?) -> Unit,
     onRefresh: () -> Unit,
     onTipClick: (BetTip) -> Unit,
     onSelectCardMarket: (String, MarketType) -> Unit,
@@ -104,7 +109,7 @@ fun TodayTipsScreen(
                     CircularProgressIndicator(color = EmeraldBright)
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "Analyzing Today's Global Slate...",
+                        text = "Analyzing Monday–Sunday Slate...",
                         style = MaterialTheme.typography.titleMedium,
                         color = IceText
                     )
@@ -202,6 +207,23 @@ fun TodayTipsScreen(
                         )
                     }
 
+                    item(key = "league_filters") {
+                        LeagueFilterRow(
+                            selectedLeagueCode = state.selectedLeagueCode,
+                            leagueCounts = state.leagueCounts,
+                            onLeagueSelected = onLeagueSelected
+                        )
+                    }
+
+                    item(key = "weekday_filters") {
+                        WeekDayFilterRow(
+                            weekDays = state.weekDays,
+                            weekDayCounts = state.weekDayCounts,
+                            selectedWeekDay = state.selectedWeekDay,
+                            onWeekDaySelected = onWeekDaySelected
+                        )
+                    }
+
                     item(key = "market_filters") {
                         MarketFilterRow(
                             selectedMarket = state.marketFilter,
@@ -217,8 +239,24 @@ fun TodayTipsScreen(
                     }
 
                     item(key = "section_header") {
+                        val selectedDayEntry = state.selectedWeekDay?.let { target ->
+                            state.weekDays.firstOrNull { it.day == target }
+                        }
+                        val leagueName = state.selectedLeagueCode?.let { code ->
+                            TrackedLeagues.all.firstOrNull { it.leagueCode == code }?.displayName?.uppercase()
+                        }
+                        val dayPart = if (selectedDayEntry != null) {
+                            "${selectedDayEntry.day.fullLabel.uppercase()} (${selectedDayEntry.shortDateLabel.uppercase()})"
+                        } else {
+                            "MONDAY – SUNDAY TIPS"
+                        }
+                        val headerText = if (leagueName != null) {
+                            "$leagueName · $dayPart (${state.filteredTips.size})"
+                        } else {
+                            "$dayPart (${state.filteredTips.size})"
+                        }
                         Text(
-                            text = "DAILY SLATE (${state.filteredTips.size})",
+                            text = headerText,
                             style = MaterialTheme.typography.labelMedium,
                             color = MutedSlate
                         )
@@ -228,6 +266,8 @@ fun TodayTipsScreen(
                         item(key = "empty_filtered") {
                             EmptySlateCard(
                                 onResetFilters = {
+                                    onLeagueSelected(null)
+                                    onWeekDaySelected(null)
                                     onMarketFilterSelected(MarketFilter.ALL)
                                     onTierFilterSelected(TierFilter.ALL)
                                 },
@@ -414,6 +454,134 @@ private fun MarketFilterRow(
                     selectedLabelColor = EmeraldBright,
                     containerColor = TurfCard,
                     labelColor = MutedSlate
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selected,
+                    borderColor = TurfOutline,
+                    selectedBorderColor = EmeraldBright
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeekDayFilterRow(
+    weekDays: List<WeekDayEntry>,
+    weekDayCounts: Map<WeekDayFilter, Int>,
+    selectedWeekDay: WeekDayFilter?,
+    onWeekDaySelected: (WeekDayFilter?) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        val allSelected = selectedWeekDay == null
+        FilterChip(
+            selected = allSelected,
+            onClick = { onWeekDaySelected(null) },
+            modifier = Modifier.testTag("filter_weekday_all"),
+            label = { Text("Mon–Sun") },
+            colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = GoldContainer,
+                selectedLabelColor = GoldBright,
+                containerColor = TurfCard,
+                labelColor = MutedSlate
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = allSelected,
+                borderColor = TurfOutline,
+                selectedBorderColor = GoldBright
+            )
+        )
+
+        weekDays.forEach { entry ->
+            val selected = entry.day == selectedWeekDay
+            val count = weekDayCounts[entry.day] ?: 0
+            val labelText = when {
+                entry.isToday && count > 0 -> "${entry.day.shortLabel} · Today ($count)"
+                entry.isToday -> "${entry.day.shortLabel} · Today"
+                count > 0 -> "${entry.day.shortLabel} ($count)"
+                else -> entry.day.shortLabel
+            }
+            FilterChip(
+                selected = selected,
+                onClick = { onWeekDaySelected(entry.day) },
+                modifier = Modifier.testTag("filter_weekday_${entry.day.name.lowercase()}"),
+                label = { Text(labelText) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = EmeraldContainer,
+                    selectedLabelColor = EmeraldBright,
+                    containerColor = TurfCard,
+                    labelColor = if (entry.isToday) IceText else MutedSlate
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selected,
+                    borderColor = if (entry.isToday) EmeraldBright.copy(alpha = 0.4f) else TurfOutline,
+                    selectedBorderColor = EmeraldBright
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun LeagueFilterRow(
+    selectedLeagueCode: String?,
+    leagueCounts: Map<String, Int>,
+    onLeagueSelected: (String?) -> Unit
+) {
+    val orderedLeagues = TrackedLeagues.all.sortedWith(
+        compareByDescending<com.example.data.remote.TrackedLeague> { (leagueCounts[it.leagueCode] ?: 0) > 0 }
+            .thenByDescending { leagueCounts[it.leagueCode] ?: 0 }
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        val allSelected = selectedLeagueCode == null
+        val totalCount = leagueCounts.values.sum()
+        FilterChip(
+            selected = allSelected,
+            onClick = { onLeagueSelected(null) },
+            modifier = Modifier.testTag("filter_league_all"),
+            label = { Text(if (totalCount > 0) "All Leagues ($totalCount)" else "All Leagues") },
+            colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = GoldContainer,
+                selectedLabelColor = GoldBright,
+                containerColor = TurfCard,
+                labelColor = MutedSlate
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+                enabled = true,
+                selected = allSelected,
+                borderColor = TurfOutline,
+                selectedBorderColor = GoldBright
+            )
+        )
+
+        orderedLeagues.forEach { league ->
+            val selected = selectedLeagueCode == league.leagueCode
+            val count = leagueCounts[league.leagueCode] ?: 0
+            val labelText = if (count > 0) "${league.displayName} ($count)" else league.displayName
+            FilterChip(
+                selected = selected,
+                onClick = { onLeagueSelected(league.leagueCode) },
+                modifier = Modifier.testTag("filter_league_${league.leagueCode.replace('.', '_')}"),
+                label = { Text(labelText) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = EmeraldContainer,
+                    selectedLabelColor = EmeraldBright,
+                    containerColor = TurfCard,
+                    labelColor = if (count > 0) IceText else MutedSlate
                 ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
@@ -625,10 +793,10 @@ private fun VipPackagesStripCard(
                     val subtitle = when {
                         pkgType == VipPackageType.PENDING -> {
                             val count = activeTicket?.pendingLegsCount ?: 0
-                            "$count Queue"
+                            "$count Tips"
                         }
-                        activeTicket != null && activeTicket.combinedOdds > 0.0 -> {
-                            "${activeTicket.combinedOdds.formatOdds(state.oddsFormat)}x"
+                        activeTicket != null && activeTicket.legs.isNotEmpty() -> {
+                            "${activeTicket.legs.size}L · ${activeTicket.combinedOdds.formatOdds(state.oddsFormat)}x"
                         }
                         else -> pkgType.shortCode
                     }

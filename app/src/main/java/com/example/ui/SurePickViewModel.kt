@@ -7,9 +7,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.TipsRepository
 import com.example.data.local.UserPreferencesRepository
 import com.example.domain.VipPackageEngine
+import com.example.domain.WeekDayEntry
+import com.example.domain.WeekDayFilter
+import com.example.domain.WeekSchedule
 import com.example.model.BetTip
 import com.example.model.ConfidenceTier
 import com.example.model.MarketType
+import com.example.model.MatchStatus
 import com.example.model.OddsFormat
 import com.example.model.TipOutcome
 import com.example.model.VipPackageTicket
@@ -50,6 +54,11 @@ data class SurePickUiState(
     val winRatePct: Int = 0,
     val tierFilter: TierFilter = TierFilter.ALL,
     val marketFilter: MarketFilter = MarketFilter.ALL,
+    val selectedWeekDay: WeekDayFilter? = null,
+    val selectedLeagueCode: String? = null,
+    val weekDays: List<WeekDayEntry> = WeekSchedule.buildMondayToSundayWeek(),
+    val weekDayCounts: Map<WeekDayFilter, Int> = emptyMap(),
+    val leagueCounts: Map<String, Int> = emptyMap(),
     val selectedCardMarkets: Map<String, MarketType> = emptyMap(),
     val oddsFormat: OddsFormat = OddsFormat.DECIMAL,
     val defaultMarket: MarketFilter = MarketFilter.ALL,
@@ -78,14 +87,25 @@ class SurePickViewModel(
     private val errorMessage = MutableStateFlow<String?>(null)
     private val tierFilter = MutableStateFlow(TierFilter.ALL)
     private val marketFilter = MutableStateFlow(MarketFilter.ALL)
+    private val selectedWeekDay = MutableStateFlow<WeekDayFilter?>(null)
+    private val selectedLeagueCode = MutableStateFlow<String?>(null)
     private val selectedCardMarkets = MutableStateFlow<Map<String, MarketType>>(emptyMap())
     private val selectedTipId = MutableStateFlow<String?>(null)
     private val selectedVipFilter = MutableStateFlow<VipPackageType?>(null)
     private var vipVariationSeed = 1
 
+    private data class RawFilterInputs(
+        val tier: TierFilter,
+        val market: MarketFilter,
+        val weekDay: WeekDayFilter?,
+        val leagueCode: String?
+    )
+
     private data class FilterState(
         val tier: TierFilter,
         val market: MarketFilter,
+        val weekDay: WeekDayFilter?,
+        val leagueCode: String?,
         val cardMarkets: Map<String, MarketType>,
         val oddsFormat: OddsFormat,
         val defaultMarket: MarketFilter,
@@ -101,15 +121,22 @@ class SurePickViewModel(
     }
 
     private val filterFlow = combine(
-        combine(tierFilter, marketFilter) { tier, market ->
-            tier to market
+        combine(tierFilter, marketFilter, selectedWeekDay, selectedLeagueCode) { tier, market, weekDay, leagueCode ->
+            RawFilterInputs(
+                tier = tier,
+                market = market,
+                weekDay = weekDay,
+                leagueCode = leagueCode
+            )
         },
         selectedCardMarkets,
         savedPrefsFlow
-    ) { (tier, market), cards, (odds, defMarket, vipAlerts) ->
+    ) { raw, cards, (odds, defMarket, vipAlerts) ->
         FilterState(
-            tier = tier,
-            market = market,
+            tier = raw.tier,
+            market = raw.market,
+            weekDay = raw.weekDay,
+            leagueCode = raw.leagueCode,
             cardMarkets = cards,
             oddsFormat = odds,
             defaultMarket = defMarket,
@@ -158,7 +185,11 @@ class SurePickViewModel(
 
         val banker = sortedUpcoming.firstOrNull()
 
-        val filtered = sortedUpcoming.filter { tip ->
+        val weekDays = WeekSchedule.buildMondayToSundayWeek()
+        val weekKeys = weekDays.map { it.dateKey }.toSet()
+        val allKnown = (sortedUpcoming + finished).distinctBy { it.id }
+
+        val tierAndMarketMatching = allKnown.filter { tip ->
             val activePick = if (focusMarket != null) tip.pickFor(focusMarket) else tip.bestPick
             when (filters.tier) {
                 TierFilter.ALL -> true
@@ -167,12 +198,49 @@ class SurePickViewModel(
             }
         }
 
+        val selectedDayEntry = filters.weekDay?.let { targetDay ->
+            weekDays.firstOrNull { it.day == targetDay }
+        }
+
+        val weekDayCounts = weekDays.associate { entry ->
+            entry.day to tierAndMarketMatching.count { tip ->
+                tip.matchDateKey == entry.dateKey &&
+                    (filters.leagueCode == null || tip.leagueCode == filters.leagueCode)
+            }
+        }
+
+        val dayMatching = tierAndMarketMatching.filter { tip ->
+            if (selectedDayEntry != null) {
+                tip.matchDateKey == selectedDayEntry.dateKey
+            } else {
+                tip.matchDateKey in weekKeys || tip.status != MatchStatus.FINISHED
+            }
+        }
+
+        val leagueCounts = dayMatching
+            .groupingBy { it.leagueCode }
+            .eachCount()
+
+        val filtered = dayMatching
+            .filter { tip ->
+                filters.leagueCode == null || tip.leagueCode == filters.leagueCode
+            }
+            .sortedWith(
+                compareBy<BetTip> {
+                    when (it.status) {
+                        MatchStatus.LIVE -> 0
+                        MatchStatus.UPCOMING -> 1
+                        MatchStatus.FINISHED -> 2
+                    }
+                }.thenBy { it.matchDateKey }
+                    .thenBy { it.kickoffIso }
+            )
+
         val won = finished.count { it.bestPick.outcome == TipOutcome.WON }
         val lost = finished.count { it.bestPick.outcome == TipOutcome.LOST }
         val totalGraded = won + lost
         val winRate = if (totalGraded > 0) ((won * 100.0) / totalGraded).toInt() else 0
 
-        val allKnown = sortedUpcoming + finished
         val allKnownById = allKnown.associateBy { it.id }
         val activeSelected = modalSync.selectedId?.let { id -> allKnownById[id] }
 
@@ -204,21 +272,21 @@ class SurePickViewModel(
         )
 
         val activeVipByTier = oddsTiers.mapNotNull { tier ->
-            val fromStore = syncedVipTickets.firstOrNull {
+            val todayStored = syncedVipTickets.firstOrNull {
                 it.dateKey == todayKey && it.packageType == tier
-            } ?: syncedVipTickets.firstOrNull { it.packageType == tier }
+            }
 
-            if (fromStore != null && fromStore.legs.isNotEmpty()) {
-                fromStore
+            if (todayStored != null && todayStored.legs.isNotEmpty()) {
+                todayStored
             } else if (sortedUpcoming.isNotEmpty()) {
                 VipPackageEngine.buildPackage(
                     type = tier,
                     candidates = sortedUpcoming,
                     dateKey = todayKey,
-                    dateLabel = "Today"
+                    dateLabel = "Today · 8:30 AM"
                 ).takeIf { it.legs.isNotEmpty() }
             } else {
-                null
+                syncedVipTickets.firstOrNull { it.packageType == tier && it.legs.isNotEmpty() }
             }
         }
 
@@ -246,6 +314,11 @@ class SurePickViewModel(
             winRatePct = winRate,
             tierFilter = filters.tier,
             marketFilter = filters.market,
+            selectedWeekDay = filters.weekDay,
+            selectedLeagueCode = filters.leagueCode,
+            weekDays = weekDays,
+            weekDayCounts = weekDayCounts,
+            leagueCounts = leagueCounts,
             selectedCardMarkets = filters.cardMarkets,
             oddsFormat = filters.oddsFormat,
             defaultMarket = filters.defaultMarket,
@@ -347,6 +420,14 @@ class SurePickViewModel(
     fun setMarketFilter(filter: MarketFilter) {
         marketFilter.value = filter
         selectedCardMarkets.value = emptyMap()
+    }
+
+    fun setWeekDayFilter(day: WeekDayFilter?) {
+        selectedWeekDay.value = if (day != null && selectedWeekDay.value == day) null else day
+    }
+
+    fun setLeagueFilter(leagueCode: String?) {
+        selectedLeagueCode.value = if (leagueCode != null && selectedLeagueCode.value == leagueCode) null else leagueCode
     }
 
     fun selectCardMarket(tipId: String, marketType: MarketType) {

@@ -150,7 +150,7 @@ fun VipPackagesScreen(
     val allActiveCards = buildList {
         addAll(state.activeVipPackages)
         state.pendingVipPackage?.let { pending ->
-            if (pending.legs.isNotEmpty() || state.selectedVipFilter == VipPackageType.PENDING) {
+            if (pending.legs.isNotEmpty() || state.activeVipPackages.isNotEmpty() || state.selectedVipFilter == VipPackageType.PENDING) {
                 add(pending)
             }
         }

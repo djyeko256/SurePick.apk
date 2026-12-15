@@ -8,7 +8,7 @@
     <string name="high_conf_badge">HIGH CONFIDENCE</string>
     <string name="value_badge">VALUE EDGE</string>
     <string name="empty_picks_title">No Upcoming Matches Found</string>
-    <string name="empty_picks_subtitle">No scheduled fixtures matched your current league filter for the next 48 hours. Try switching to All Leagues or refreshing.</string>
+    <string name="empty_picks_subtitle">No fixtures matched your current day or market filter from Monday to Sunday. Try switching to Mon–Sun or refreshing.</string>
     <string name="error_load_title">Unable to Sync Match Slate</string>
     <string name="retry">Retry</string>
     <string name="odds_format_decimal">Decimal (1.85)</string>

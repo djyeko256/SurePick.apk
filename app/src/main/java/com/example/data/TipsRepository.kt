@@ -7,6 +7,7 @@ import com.example.data.remote.EspnApiService
 import com.example.data.remote.TrackedLeagues
 import com.example.domain.TipEngine
 import com.example.domain.VipPackageEngine
+import com.example.domain.WeekSchedule
 import com.example.model.BetTip
 import com.example.model.MatchStatus
 import com.example.model.VipPackageTicket
@@ -107,8 +108,8 @@ class TipsRepository(
             if (deduplicatedTips.isNotEmpty()) {
                 dao.upsertTips(deduplicatedTips.map { it.toEntity() })
             }
-            val threeDaysAgo = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(3)
-            dao.deleteStaleTips(threeDaysAgo)
+            val eightDaysAgo = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(8)
+            dao.deleteStaleTips(eightDaysAgo)
 
             ensureDailyVipPackages(deduplicatedTips)
 
@@ -121,10 +122,9 @@ class TipsRepository(
     }
 
     private suspend fun ensureDailyVipPackages(allTips: List<BetTip>) {
-        val dateKeys = buildDateKeys()
-        val yesterdayKey = dateKeys.getOrNull(0)
-        val todayKey = dateKeys.getOrNull(1) ?: return
-        val tomorrowKey = dateKeys.getOrNull(2)
+        val yesterdayKey = WeekSchedule.dateKeyForOffset(-1)
+        val todayKey = WeekSchedule.dateKeyForOffset(0)
+        val upcomingKeys = buildDateKeys().filter { it >= todayKey }.toSet()
 
         val oddsTiers = listOf(
             VipPackageType.ODD_2_PLUS,
@@ -135,7 +135,7 @@ class TipsRepository(
 
         val upcomingPool = allTips.filter {
             (it.status == MatchStatus.UPCOMING || it.status == MatchStatus.LIVE) &&
-                (it.matchDateKey == todayKey || it.matchDateKey == tomorrowKey)
+                it.matchDateKey in upcomingKeys
         }.ifEmpty {
             allTips.filter { it.status != MatchStatus.FINISHED }
         }
@@ -158,26 +158,24 @@ class TipsRepository(
             }
         }
 
-        if (yesterdayKey != null) {
-            val yesterdayPool = allTips.filter {
-                it.status == MatchStatus.FINISHED && it.matchDateKey == yesterdayKey
-            }.ifEmpty {
-                allTips.filter { it.status == MatchStatus.FINISHED }
-            }
-            if (yesterdayPool.size >= 2) {
-                val yesterdayLabel = formatDayLabel(-1, "Yesterday")
-                for (tier in oddsTiers) {
-                    val id = "${yesterdayKey}_${tier.name}"
-                    if (dao.countVipPackage(id) == 0) {
-                        val ticket = VipPackageEngine.buildPackage(
-                            type = tier,
-                            candidates = yesterdayPool,
-                            dateKey = yesterdayKey,
-                            dateLabel = "$yesterdayLabel · Settled"
-                        )
-                        if (ticket.legs.isNotEmpty()) {
-                            dao.upsertVipPackage(ticket.toEntity())
-                        }
+        val yesterdayPool = allTips.filter {
+            it.status == MatchStatus.FINISHED && it.matchDateKey == yesterdayKey
+        }.ifEmpty {
+            allTips.filter { it.status == MatchStatus.FINISHED }
+        }
+        if (yesterdayPool.size >= 2) {
+            val yesterdayLabel = formatDayLabel(-1, "Yesterday")
+            for (tier in oddsTiers) {
+                val id = "${yesterdayKey}_${tier.name}"
+                if (dao.countVipPackage(id) == 0) {
+                    val ticket = VipPackageEngine.buildPackage(
+                        type = tier,
+                        candidates = yesterdayPool,
+                        dateKey = yesterdayKey,
+                        dateLabel = "$yesterdayLabel · Settled"
+                    )
+                    if (ticket.legs.isNotEmpty()) {
+                        dao.upsertVipPackage(ticket.toEntity())
                     }
                 }
             }
@@ -189,7 +187,7 @@ class TipsRepository(
         candidates: List<BetTip>,
         variationSeed: Int
     ): VipPackageTicket {
-        val todayKey = buildDateKeys()[1]
+        val todayKey = WeekSchedule.dateKeyForOffset(0)
         val ticket = VipPackageEngine.buildPackage(
             type = type,
             candidates = candidates,
@@ -209,12 +207,7 @@ class TipsRepository(
     }
 
     private fun buildDateKeys(): List<String> {
-        val formatter = SimpleDateFormat("yyyyMMdd", Locale.US)
-        return listOf(-1, 0, 1).map { offset ->
-            Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }.let {
-                formatter.format(it.time)
-            }
-        }
+        return WeekSchedule.buildFetchDateKeys()
     }
 
     private fun formatDayLabel(offsetDays: Int, prefix: String): String {

@@ -288,6 +288,8 @@ fun SurePickApp(
                             state = uiState,
                             onMarketFilterSelected = viewModel::setMarketFilter,
                             onTierFilterSelected = viewModel::setTierFilter,
+                            onWeekDaySelected = viewModel::setWeekDayFilter,
+                            onLeagueSelected = viewModel::setLeagueFilter,
                             onRefresh = viewModel::refresh,
                             onTipClick = viewModel::openTipDetail,
                             onSelectCardMarket = viewModel::selectCardMarket,

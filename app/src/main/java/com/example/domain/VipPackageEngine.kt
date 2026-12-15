@@ -78,7 +78,7 @@ object VipPackageEngine {
             .filter { it.packageType != VipPackageType.PENDING }
             .flatMap { it.legs }
             .filter { it.outcome == TipOutcome.PENDING }
-            .distinctBy { it.tipId }
+            .distinctBy { "${it.tipId}_${it.marketType.name}" }
 
         val usedTipIds = pendingFromPackages.map { it.tipId }.toMutableSet()
         val extraUpcoming = upcomingTips
@@ -87,13 +87,13 @@ object VipPackageEngine {
                 compareByDescending<BetTip> { it.bestPick.confidencePct }
                     .thenBy { it.kickoffIso }
             )
-            .take((5 - pendingFromPackages.size).coerceAtLeast(0))
+            .take((8 - pendingFromPackages.size).coerceAtLeast(0))
             .map { tip ->
                 usedTipIds.add(tip.id)
                 toLeg(tip, tip.bestPick)
             }
 
-        val combinedLegs = (pendingFromPackages + extraUpcoming).take(6)
+        val combinedLegs = (pendingFromPackages + extraUpcoming).take(8)
         val combinedOdds = computeCombinedOdds(combinedLegs)
         val avgConf = if (combinedLegs.isNotEmpty()) {
             (combinedLegs.sumOf { it.confidencePct } / combinedLegs.size.toDouble()).roundToInt()
@@ -262,6 +262,21 @@ object VipPackageEngine {
                     chosen[idx] = leg.copy(pick = cs)
                     if (product >= type.targetMinOdds) break
                 }
+            }
+        }
+
+        // Sparse-slate fallback: only if fewer distinct matches exist than needed, allow additional distinct markets
+        if ((chosen.size < minLegs || product < type.targetMinOdds) && chosen.size < maxLegs) {
+            val usedPairs = chosen.map { it.tip.id to it.pick.marketType }.toMutableSet()
+            for (option in allOptions) {
+                if (chosen.size >= maxLegs) break
+                val key = option.tip.id to option.pick.marketType
+                if (key in usedPairs) continue
+                if (!includeCorrectScore && option.pick.marketType == MarketType.CORRECT_SCORE) continue
+                chosen.add(option)
+                usedPairs.add(key)
+                product *= option.pick.decimalOdds
+                if (chosen.size >= minLegs && product >= type.targetMinOdds) break
             }
         }
 
